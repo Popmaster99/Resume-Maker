@@ -1,4 +1,4 @@
-(function (root) {
+export const ResumeMatcher = (function (root) {
   "use strict";
 
   var TOP_KEYWORDS = 15;
@@ -432,7 +432,9 @@
     HIGH_ABOVE: HIGH_ABOVE
   };
 
-  if (typeof module !== "undefined" && module.exports) module.exports = api;
-  else root.ResumeMatcher = api;
-})(typeof window !== "undefined" ? window : this);
-export const ResumeMatcher = globalThis.ResumeMatcher;
+  // Plain ES module export. The old UMD check for `module.exports` made the
+  // bundler wrap the app as CommonJS, so the API never reached the global
+  // this file exported and callers got `undefined`.
+  root.ResumeMatcher = api;
+  return api;
+})(globalThis);
