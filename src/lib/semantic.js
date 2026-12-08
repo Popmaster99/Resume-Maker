@@ -1,4 +1,4 @@
-(function (root) {
+export const ResumeSemantic = (function (root) {
   "use strict";
 
   var MODEL_ID = "Xenova/all-MiniLM-L6-v2";
@@ -74,7 +74,7 @@
   }
 
   function run(options) {
-    var importer = options.importer || function (url) { return import(url); };
+    var importer = options.importer || function (url) { return import(/* @vite-ignore */ url); };
     var stallMs = options.stallMs || STALL_MS;
 
     emit({ phase: "library", percent: null });
@@ -298,7 +298,9 @@
     _reset: function () { loading = null; listeners = []; }
   };
 
-  if (typeof module !== "undefined" && module.exports) module.exports = api;
-  else root.ResumeSemantic = api;
-})(typeof window !== "undefined" ? window : this);
-export const ResumeSemantic = globalThis.ResumeSemantic;
+  // Plain ES module export. The old UMD check for `module.exports` made the
+  // bundler wrap the app as CommonJS, so the API never reached the global
+  // this file exported and callers got `undefined`.
+  root.ResumeSemantic = api;
+  return api;
+})(globalThis);
