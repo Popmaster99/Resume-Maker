@@ -1,0 +1,33 @@
+% =============================================================================
+%  Appendices
+% =============================================================================
+
+\appendix
+
+\chapter{Project structure}\label{app:files}
+
+The project is small enough to read in an afternoon. Listing~\ref{lst:tree}
+shows the main files at the version described in this report.
+
+\begin{lstlisting}[caption={Project layout},label={lst:tree}]
+resume-maker/
+  docs/technical-report/  LaTeX source, screenshots and compiled report
+  index.html              page shell, metadata, theme boot, no-JS fallback
+  vite.config.js          React plugin, dev port 5173
+  package.json            scripts: dev, build, preview
+  public/                 icons, manifest, social image, robots.txt
+  src/
+    main.jsx              React root
+    App.jsx               application state and orchestration
+    styles.css            design system and five resume templates
+    components/           Builder, PreviewPanel, JobMatch, TailorPanel,
+                          SettingsDialog, PhotoCropDialog, ConfirmDialog, Gauge
+    lib/                  resume, matcher, semantic, llm, tailor,
+                          preview, resume-pdf, resumeFile, diff, jobPdf
+\end{lstlisting}
+
+For changes to the editor, start with \file{Builder.jsx} and the state actions
+in \file{App.jsx}. The blank preview and export controls live in
+\file{PreviewPanel.jsx}. The screen layout and print exclusions are in
+\file{styles.css}. The preview and raster export share \file{preview.js},
+while the text-based export uses \file{resume-pdf.js}.

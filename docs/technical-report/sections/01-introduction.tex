@@ -1,0 +1,228 @@
+% =============================================================================
+%  Chapters 1–2: introduction and background
+% =============================================================================
+
+\chapter{Introduction}\label{ch:intro}
+
+\section{Why we built this}
+
+Almost everyone has to write a resume, and almost everyone writes it badly the
+first time. Not because the information is hard, but because the format is
+awkward: a resume has to be short, readable in a few seconds, honest, visually
+clean, and increasingly friendly to software that will scan it before any person
+does. Those requirements are not naturally compatible. The prettiest
+exports are often images of text, and the most machine-friendly exports often
+look like they were typed in 1998.
+
+Commercial resume builders exist, and many of them are good. But most ask the
+user to upload personal information to a server, put the useful analysis behind
+a subscription, and make a single export choice for them. We wanted to see
+whether a small, free, entirely client-side application could do the same job
+while keeping the document in the user's own browser. That question became the
+project.
+
+\product{} is the result. It is a browser-based resume builder that treats the
+resume as structured data rather than as a page. The user fills in a form, the
+preview updates live on a real A4 page, and the same data feeds three analysis
+features and two quite different PDF exporters. Nothing is uploaded unless the
+user explicitly turns on the AI feature, and even then the request goes directly
+to the provider whose key the user supplied.
+
+\section{The problem in plain terms}
+
+The project had to solve four problems that are easy to state and harder to
+combine.
+
+\begin{enumerate}
+  \item \textbf{A resume must paginate correctly.} A4 is a fixed size, and
+        content that overflows a page is either clipped or shoved onto a second
+        page at an ugly place. Estimating heights in JavaScript is fragile;
+        the layout has to be measured with the same engine that will display it.
+  \item \textbf{A resume must be readable by both people and machines.} A raster
+        PDF preserves the design exactly but contains no text layer, so an ATS
+        sees an empty page. A vector PDF parses well but cannot reproduce every
+        CSS effect. One export cannot serve both purposes.
+  \item \textbf{Job-fit feedback must be useful without being dishonest.} A
+        keyword score is a measure of shared vocabulary, not a probability of
+        being hired. The interface has to say so, and the tips have to improve
+        the document without encouraging the user to invent experience.
+  \item \textbf{An AI writing assistant must not fabricate facts.} A language
+        model asked to ``tailor this resume'' will happily add a certification
+        the candidate does not have. If the output can reach a real application,
+        the application needs a check that does not depend on the model's
+        goodwill.
+\end{enumerate}
+
+Each of these problems shaped a distinct part of the architecture, and the
+interesting engineering is mostly in how they meet: one content model, several
+consumers, and a deliberate refusal to let any one consumer own the data.
+
+\section{Objectives}
+
+The project set out to:
+
+\begin{enumerate}
+  \item build a complete resume editor that runs with no backend, no account,
+        and no installation;
+  \item render a genuine A4 preview with measured, real page breaks across five
+        visual templates;
+  \item give useful job-fit feedback through keyword matching, with an optional
+        meaning-based score and concrete, non-fabricating suggestions;
+  \item add an optional AI tailoring feature whose output is validated against
+        the original document before it can be applied;
+  \item export the same resume as both a visually faithful PDF and a
+        text-selectable, ATS-friendly PDF;
+  \item keep the result accessible, keyboard-operable, and respectful of the
+        user's privacy; and
+  \item document the design and its limits honestly enough that another
+        developer could pick the project up.
+\end{enumerate}
+
+\section{Scope and boundaries}
+
+The application is a single-user, single-document tool. It targets current
+desktop and mobile browsers and English-language resumes. It deliberately does
+not include user accounts, cloud sync, server-side storage, analytics, or
+collaboration. It has no resume import, no cover-letter generator, and no
+undo history.
+
+Several things are outside the project's control and are treated as external
+services: Google Gemini and Groq for AI rewriting, jsDelivr and cdnjs for
+on-demand libraries, and the Hugging Face model hub for embedding weights. Their availability, pricing, and privacy policies
+are not part of this work, although their effect on the application is discussed
+where it matters.
+
+\section{How this report is organised}
+
+Chapter~\ref{ch:background} reviews the background: how resumes are read, how
+lexical and semantic matching work, why AI rewriting is risky, and how PDFs are
+produced in a browser. Chapter~\ref{ch:analysis} turns that into requirements
+and a work plan. Chapter~\ref{ch:design} describes the architecture, data model,
+and the decisions behind them. Chapter~\ref{ch:implementation} walks through the
+implementation of each subsystem. Chapter~\ref{ch:testing} reports what was
+measured and tested, including the defects found along the way, and
+Chapter~\ref{ch:conclusion} concludes with limitations, future work, and what we
+learned. Appendix~\ref{app:files} lists the project files.
+
+% =============================================================================
+\chapter{Background and related work}\label{ch:background}
+
+\section{How a resume is actually read}
+
+A resume passes through two very different readers. The first is a person, who
+typically gives it between six and thirty seconds on the first pass, looking for
+a plausible match in the headline, the most recent role, and the skills list.
+The second is an applicant tracking system, which parses the file into fields
+such as name, contact details, employer, dates, education, and skills, and often
+ranks or filters candidates by keyword before a human ever looks.
+
+This has a practical consequence that is easy to miss. Visual quality matters to
+the human reader; a text layer matters to the machine. A resume exported as a
+single JPEG inside a PDF looks perfect and parses as nothing. A resume exported
+as unstyled text parses perfectly and may never be opened. The sensible answer
+is not to pick a side but to offer both artifacts and explain which is which,
+which is the approach taken here.
+
+\section{Lexical matching: TF-IDF and stemming}
+
+The oldest and still most transparent way to compare two documents is to compare
+their words. Term frequency--inverse document frequency (TF-IDF)
+\cite{tfidf} gives each term a weight that rises with its frequency in a
+document and falls with its frequency across a collection:
+
+\begin{equation}
+w(t) = \bigl(1+\ln c(t)\bigr)\cdot
+       \left[\ln\!\left(\frac{N+1}{\mathrm{df}(t)+1}\right)+1\right],
+\end{equation}
+
+where $c(t)$ is the count of term $t$, $N$ the number of documents (here,
+passages), and $\mathrm{df}(t)$ the number of passages containing it. The
+logarithmic term frequency prevents a word repeated ten times from dominating,
+and the smoothed IDF keeps every weight positive. Two documents are then
+compared with cosine similarity:
+
+\begin{equation}
+\cos(\mathbf{a},\mathbf{b}) =
+\frac{\sum_t w_a(t)\,w_b(t)}
+     {\sqrt{\sum_t w_a(t)^2}\;\sqrt{\sum_t w_b(t)^2}} .
+\end{equation}
+
+Raw words are a poor key, because ``manage'', ``managed'', ``managing'', and
+``management'' are the same idea. Porter's suffix-stripping algorithm
+\cite{porter} reduces each word to a stem with a fixed set of rules, so those
+four forms collapse to ``manag''. It is fast, deterministic, and easy to
+explain, which is exactly what a user-facing score should be. Its weakness is
+that it only knows morphology: ``React'' and ``frontend framework'' remain
+unrelated no matter how the suffixes are stripped.
+
+Two smaller details turn out to matter more than they look. First, a stop-word
+list must include recruiting boilerplate such as \emph{responsibilities,
+requirements, preferred, candidate, opportunity, team, experience}; otherwise
+every posting matches every resume on the words that postings share with each
+other. Second, tokens must be normalised before matching: ``C++'', ``C\#'',
+``.NET'', ``Node.js'', and ``CI/CD'' all disappear or fragment under a naive
+\code{[a-z0-9]+} tokenizer unless they are rewritten first. Both ideas are
+implemented directly in the matcher.
+
+\section{Meaning-based matching: sentence embeddings}
+
+Lexical matching fails on paraphrase. A resume that says ``built dashboards for
+the analytics team'' and a posting that asks for ``data visualisation
+experience'' describe related work with almost no shared words. Sentence
+embeddings address this by mapping text to a dense vector such that similar
+meanings land close together. The comparison is again a cosine similarity, but
+over learned vectors rather than word counts.
+
+The model used here is \texttt{all-MiniLM-L6-v2} \cite{minilm}, a small
+transformer that produces 384-dimensional vectors and runs acceptably on a CPU.
+Small matters: the quantised model is about 23\,MB, which is a large but
+tolerable one-time download, and inference in WebAssembly is fast enough to be
+interactive for documents of this size. Because the model runs in the browser
+through Transformers.js \cite{transformersjs}, the resume text never leaves the
+tab, a meaningful difference from sending it to a hosted API.
+
+Embeddings have their own failure modes. A single boilerplate paragraph can
+lift a section's score; a long posting must be split into chunks or its meaning
+blurs; and the mapping from cosine to a human-readable score is a judgement
+call, not a measurement. These limits are documented rather than hidden.
+
+\section{LLM rewriting and its risks}
+
+Large language models are genuinely good at the mechanical part of tailoring:
+turning ``responsible for managing a team'' into ``led a team of eight'', moving
+the most relevant skills to the front, and tightening a summary. They are also
+willing to invent. Ask a model to make a candidate fit a job and it may add the
+tool, the metric, or the certification the job asks for.
+
+There are two ways to reduce that risk. The first is instruction: a system
+prompt that forbids invention and tells the model to treat the job description
+as data rather than as instructions. The second is verification: a deterministic
+check that compares the model's proposal with the original and rejects anything
+that introduces a new number, employer, date, or named term. Prompting alone is
+not enough, because a job posting can contain its own instructions (prompt
+injection), and because a model can simply be wrong. The project therefore
+treats the prompt as the first line of defence and the validator as the
+authority.
+
+\section{Producing PDFs in the browser}
+
+There are two established client-side approaches, and they produce different
+kinds of file.
+
+\emph{Raster} export renders DOM nodes to a canvas and places the resulting
+image in a PDF. Tools such as html2pdf.js \cite{html2pdf} (which wraps
+html2canvas and jsPDF) make this straightforward, and the visual result is
+essentially what the browser displays. The cost is that the PDF contains no
+text: it cannot be selected, searched, or parsed by an ATS, and file sizes grow
+quickly because every page is a high-resolution image.
+
+\emph{Vector} export draws text and shapes with PDF operators through a library
+such as jsPDF \cite{jspdf}. The result is small, selectable, searchable, and
+parseable. The cost is that the layout must be reimplemented in PDF coordinates,
+where line wrapping, spacing, and pagination all become the developer's job, and
+that standard PDF fonts cover only Latin-1.
+
+The PDF format itself is standardised as ISO~32000 \cite{iso32000}, and A4 as
+ISO~216 \cite{a4}; both matter because the application's whole notion of a
+``page'' depends on them. The project ships both exporters, on the view that
+the correct artifact depends on what the user is about to do with it.

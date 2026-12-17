@@ -4,7 +4,6 @@ import PreviewPanel from "./components/PreviewPanel.jsx";
 import JobMatch from "./components/JobMatch.jsx";
 import ConfirmDialog from "./components/ConfirmDialog.jsx";
 import SettingsDialog from "./components/SettingsDialog.jsx";
-import logo from "./assets/logo.png";
 import { ResumeMatcher } from "./lib/matcher.js";
 import { ResumeSemantic } from "./lib/semantic.js";
 import {
@@ -33,6 +32,34 @@ function skillLabel(term) {
   if (SKILL_ACRONYMS.has(term)) return term.toUpperCase();
   if (/^[a-z]+$/.test(term) || /^[a-z]+\.js$/.test(term)) return term.charAt(0).toUpperCase() + term.slice(1);
   return term;
+}
+
+function playWordmark(event) {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const link = event.currentTarget;
+  link.querySelectorAll(".logo__letter").forEach((letter, index) => {
+    letter.getAnimations().forEach(animation => animation.cancel());
+    letter.animate([
+      { transform: "translateY(0)" },
+      { transform: "translateY(-.28em) rotate(-9deg)", offset: .4 },
+      { transform: "translateY(.06em) rotate(4deg)", offset: .75 },
+      { transform: "translateY(0)" },
+    ], { duration: 420, delay: index * 38, easing: "ease-in-out" });
+  });
+}
+
+function Wordmark() {
+  return (
+    <a href="#builder" className="logo" aria-label="Resume Maker home" onClick={playWordmark}>
+      <span className="logo__text" aria-hidden="true">
+        {["Resume", "Maker"].map(word => (
+          <span className="logo__word" key={word}>
+            {[...word].map((letter, i) => <span className="logo__letter" key={i}>{letter}</span>)}
+          </span>
+        ))}
+      </span>
+    </a>
+  );
 }
 
 export default function App() {
@@ -187,7 +214,7 @@ export default function App() {
   useEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
     const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.content = theme === "dark" ? "#1a1429" : "#ffffff";
+    if (meta) meta.content = theme === "dark" ? "#28141f" : "#fff7fa";
     store.set(THEME_KEY, theme);
   }, [theme]);
 
@@ -231,7 +258,7 @@ export default function App() {
   const analyze = () => {
     if (!job.trim()) {
       setAnalyzedJob(null);
-      setMatchError("Paste a job description first.");
+      setMatchError("Upload a PDF or paste a job description first.");
       return;
     }
     setMatchError("");
@@ -241,6 +268,8 @@ export default function App() {
 
   const changeJob = (value) => {
     setJob(value);
+    setAnalyzedJob(null);
+    setSem(null);
     setMatchError("");
   };
 
@@ -371,12 +400,12 @@ export default function App() {
 
   const TABS = [
     { id: "edit", label: "Edit", panel: "panel-edit" },
-    { id: "preview", label: "Preview", panel: "panel-preview" },
+    { id: "preview", label: "Preview & PDF", panel: "panel-preview" },
   ];
 
   const selectTab = (next) => {
     setView(next);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo({ top: 0, behavior: "auto" });
   };
 
   const onTabKeyDown = (event, index) => {
@@ -401,12 +430,7 @@ export default function App() {
 
       <header className="navbar">
         <div className="navbar__inner container">
-          <a href="#builder" className="logo" aria-label="Resume Maker home">
-            <span className="logo__mark" aria-hidden="true">
-              <img src={logo} alt="" width="137" height="150" />
-            </span>
-            <span className="logo__text">Resume Maker</span>
-          </a>
+          <Wordmark />
           <nav className="navbar__links" aria-label="Primary">
             <a
               href="#builder"
@@ -427,7 +451,7 @@ export default function App() {
             <button
               className="icon-btn"
               type="button"
-              aria-label="Settings"
+              aria-label="AI settings"
               aria-haspopup="dialog"
               title="AI settings"
               onClick={() => setSettingsOpen(true)}
@@ -463,9 +487,9 @@ export default function App() {
         <section id="builder" className="container" aria-labelledby="builder-title">
           <div className="hero">
             <h2 id="builder-title" className="hero__title">
-              Your next chapter starts here.
+              Resume <span>builder</span>
             </h2>
-            <p className="hero__punchline">Resume in minutes.</p>
+            <p className="hero__punchline">Edit your details, choose a template and download your PDF.</p>
           </div>
 
           <div className="tabs" role="tablist" aria-label="Builder view">
@@ -488,7 +512,7 @@ export default function App() {
           </div>
 
           <div className="workspace" data-view={view}>
-            <Builder data={data} actions={actions} saveStatus={saveStatus} onReset={reset} />
+            <Builder key={resetToken} data={data} actions={actions} saveStatus={saveStatus} onReset={reset} />
             <PreviewPanel
               data={data}
               settings={data.settings}

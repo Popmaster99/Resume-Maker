@@ -1,0 +1,466 @@
+% =============================================================================
+%  Chapter 5: implementation
+% =============================================================================
+
+\chapter{Implementation}\label{ch:implementation}
+
+This chapter walks through the implementation in the order a request travels:
+from a keystroke in the editor, through storage and analysis, to a page on
+screen and finally a PDF. The aim is to explain the parts that were difficult,
+not to reproduce the source line by line.
+
+\section{Technology stack and tooling}
+
+The interface uses React and React DOM 18.3.1. Vite 5.4.21 bundles two
+Fontsource variable fonts and builds a separate PDF.js 5.7.284 module for
+on-demand job description import. Smart mode fetches
+\code{@xenova/transformers} 2.17.2 and raster export fetches \code{html2pdf.js}
+0.10.1 from CDNs only when they are used.
+
+There are three npm scripts: \code{dev} starts Vite on port 5173, \code{build}
+emits a static bundle to \code{dist/}, and \code{preview} serves that bundle
+locally. There is no lint, typecheck, or test script and no CI workflow, a gap
+that Chapter~\ref{ch:testing} returns to.
+
+The styling is a single hand-written stylesheet of about 1,100 lines. It
+contains the application chrome, the five resume templates, the print rules, and
+the high-contrast adjustments. There is no CSS framework: the design system is
+built from custom properties and BEM-like class names, which keeps the template
+CSS readable and makes the accent colour easy to theme per page.
+
+\section{The editor and local persistence}
+
+\file{Builder.jsx} renders a stack of native \code{<details>} accordions. Each
+field is controlled by the document in \file{App.jsx}. Choosing an item in
+the section picker opens the corresponding disclosure, focuses its summary
+and scrolls the heading into view. The scroll offset accounts for the sticky
+navigation. The browser's reduced-motion preference controls smooth scrolling.
+
+\file{PreviewPanel.jsx} checks \code{hasContent} before building the pages.
+It leaves the paper blank and disables download until the user supplies
+content. Print rules hide the empty page and builder heading. Resetting the
+editor also clears field errors and uncommitted skill text.
+
+The section tracker derives its state from trimmed personal details, the
+summary, non-empty entries and committed skills. Selecting a segment opens
+and focuses its section through the same handler as the section picker.
+
+The skills field behaves like a tag input: Enter, comma, and blur all commit
+the current buffer, Backspace on an empty input removes the last tag, and
+composition events are respected so users typing with an IME do not commit
+half-finished words. Duplicates are rejected case-insensitively.
+
+Validation is advisory, never blocking. Email and phone are checked on blur,
+errors are announced politely, and the user can still save and export with an
+invalid phone number. A resume builder that refuses to export because of a
+formatting preference would be annoying and, in the case of an international
+number, simply wrong.
+
+Saving is a debounced write of the whole document. The debounce is short enough
+to feel automatic and long enough to avoid writing on every character. Two
+listeners flush synchronously when the page is hidden or unloaded, because the
+most common way to lose work in a browser is to close the tab just after
+typing.
+
+\section{Importing a job description}
+
+The Upload PDF button and drop area share an import handler. After checking
+the file type and the 10\,MB size limit, the handler loads \file{jobPdf.js}
+on demand. PDF.js reads the file in a local worker. The importer visits at
+most 50 pages, preserves line endings and separates pages with blank lines.
+It rejects documents exceeding the editor's 30,000-character limit.
+
+The user can review and correct the extracted text before analysis. This is
+especially useful for multi-column postings, where the stored reading order
+can differ from the visual layout. Replacing an existing posting requires
+confirmation. A failed or cancelled import leaves the draft intact. Password
+protection and image-only scans require an unlocked copy or manually pasted
+text. The importer does not perform optical character recognition.
+
+\section{Keyword matching}
+
+\subsection{Preparing the text}
+
+The matcher answers one question: how much does this resume talk about the same
+things as this posting? It is a pure module with no DOM dependency. The resume
+is converted to text by concatenating the job title, summary, roles, companies,
+bullets, degrees, schools, skills, and project text, while deliberately omitting
+the applicant's name, contact details, and education years. Personal identity
+should not affect a fit score.
+
+Text is lower-cased, apostrophes are removed, and a small rewrite table protects
+technology names from the tokenizer: \code{c++} becomes \code{cpp}, \code{C#}
+becomes \code{csharp}, \code{.NET} becomes \code{dotnet}, \code{Node.js} becomes
+\code{nodejs}, \code{CI/CD} becomes \code{cicd}, and hyphenated forms such as
+\code{front-end} become single tokens. Without this step those names either
+vanish or split into meaningless fragments. Display names reverse the mapping so
+the interface can show ``C++'' rather than ``cpp''.
+
+Tokens are then filtered: single characters and pure numbers are dropped, as are
+stop words. The stop-word list is a hand-curated set of English function words
+plus recruiting boilerplate. Removing the boilerplate matters more than it
+sounds; without it, every posting would match every resume on words like
+\emph{team}, \emph{experience}, and \emph{opportunity}.
+
+Finally each token is stemmed with a compact implementation of Porter's
+algorithm. All five steps are present, including the measure-based suffix rules.
+Words shorter than three characters and words containing digits are returned
+unchanged, and a leading \code{y} is temporarily capitalised so it is treated as
+a consonant. It is Porter 1, not Snowball: \emph{generalization} and
+\emph{generalizing} collapse, but \emph{analysis} and \emph{analyses} do not.
+
+\subsection{Scoring}
+
+Both documents are split into passages at newlines, bullet characters, and
+sentence boundaries. Document frequency is computed over passages rather than
+over the two whole documents, so a term repeated across many bullets gains
+weight compared with one confined to a single line. Each side becomes a sparse
+vector of stem weights, and the score is the cosine similarity of those vectors,
+mapped onto 0--100 with a linear window and a mild smoothstep:
+
+\begin{align}
+t &= \operatorname{clamp}\!\left(\frac{\cos - 0.03}{0.55-0.03},\,0,\,1\right),\\
+s &= \operatorname{round}\!\left(100\left[0.35\,(3t^2-2t^3) + 0.65\,t\right]\right).
+\end{align}
+
+The window and the 35\% smoothstep weight were tuned by hand against real
+resumes and postings. They are not fitted to a labelled dataset, and the report
+says so wherever the score is described. The smoothstep makes mid-range
+differences slightly easier to see without changing the ordering of scores,
+because the combined function is monotonic.
+
+\subsection{Keywords, coverage, and tips}
+
+Terms are ranked by their job-side weight, with ties broken by first appearance
+so the list stays stable. The top fifteen become the keyword list, displayed
+using the most frequent surface form from the posting, ``Kubernetes'' rather than
+``kubernet''. A keyword is marked found when the resume count for its stem is
+positive.
+
+The verdict combines the score band with keyword coverage, so a strong score
+with poor coverage reads differently from a strong score with good coverage.
+The thresholds 40 and 70 are shared by the gauge and the semantic engine, which
+guarantees that a number, its colour, and its wording can never disagree.
+
+Tips come from structural rules rather than from the model: an empty summary, a
+summary that contains none of the job's top keywords, bullets with no numbers,
+bullets that begin with ``responsible for'' or ``helped'', a headline that does
+not echo the job title, too few skills, and a summary that is far too long or
+too short. At most three tips are returned, highest-value first. Each is phrased
+as advice and, where relevant, includes a truthfulness caveat such as ``add them
+where they truthfully apply''. The engine never edits content on its own.
+
+The same stemming pipeline powers keyword highlighting in the preview.
+\code{matchRanges} rescans raw text with a pattern that also recognises
+multi-word and punctuated forms, maps each match through the same rewrites and
+stemmer, and returns character ranges. A resume containing ``C++'' is therefore
+highlighted when the job asks for ``cpp''. Highlighting is applied with a
+\code{TreeWalker} over text nodes, skipping the name and contact block, and old
+marks are unwrapped before new ones are added so repeated toggling does not
+fragment the DOM.
+
+\section{Meaning-based scoring}
+
+Smart mode adds a second opinion: do these sections describe the same kind of
+work, even where the words differ? It is optional because it costs a one-time
+download of roughly 23\,MB.
+
+The library is loaded from jsDelivr with a 30-second timeout, and a stall timer
+aborts if no progress event arrives for 60 seconds, which matters because a
+stalled HTTP request does not always reject on its own. A single shared promise
+coalesces concurrent loads, so toggling the switch twice does not download
+twice, and a failure clears the promise so a retry is possible.
+
+A long posting cannot be embedded as one vector: the model has a token limit and
+averaging a whole posting would blur distinct requirements. The job is split
+into chunks of about 120 words at line boundaries, and chunks shorter than three
+words are discarded. The resume is split into units that match how a recruiter
+reads it: the summary, one unit per job, the skills list, and one unit per
+project.
+
+Each unit is compared with every job chunk, and the section score uses the
+\emph{best} matching chunk rather than the average. A focused bullet needs to
+correspond strongly to one part of the posting to be relevant; averaging would
+punish it for not also matching the benefits paragraph. The obvious cost is
+that a single superficial match can lift a section, which is documented.
+
+Section scores are grouped and combined with weights of 0.20 (summary), 0.40
+(experience), 0.25 (skills), and 0.15 (projects). Only groups that produced a
+unit participate, so a resume without projects is not penalised for the absence.
+Experience dominates because it is the strongest evidence of fit.
+
+Embeddings are cached in a map keyed by exact text, so editing one bullet
+re-embeds one unit rather than the whole document. The cache is cleared when it
+exceeds 400 entries: a crude bound, but enough to avoid unbounded growth.
+When both scores exist, the interface explains their disagreement: a semantic
+score at least twelve points higher means the resume says similar things in
+different words, while the reverse means the exact words match but the overall
+meaning sits further away. This explanation is arguably the most useful part of
+the dual-score design.
+
+\section{AI tailoring}
+
+\subsection{An editor, not a generator}
+
+The feature is built around a single rule: the resume is the only source of
+facts. The model may reorder, rephrase, and emphasise, but it may not add an
+employer, a date, a tool, a metric, or a skill. The rule is enforced twice: a
+system prompt instructs the model, and a validator checks the answer. The
+validator is the authority.
+
+The application uses a shared HTTPS request handler for both providers.
+Google Gemini uses \code{gemini-2.5-flash} and Groq uses
+\code{llama-3.3-70b-versatile}. Both support JSON responses. Requests use
+a low temperature, a 30-second timeout, and at most two attempts when the reply
+is not valid JSON. Parsing is deliberately forgiving: the code unwraps a fenced
+block if there is one, otherwise cuts from the first opening brace or bracket to
+the last closing one. A reply that still fails raises an error rather than
+silently producing an empty result.
+
+Errors are typed, and the interface maps each type to a useful action: open
+settings for a missing or invalid key, wait out a cooldown for rate limiting,
+and retry after a network or parsing failure. The API key never appears in an
+error message.
+
+\subsection{The prompt}
+
+The system prompt is a numbered contract. It forbids invented facts, permits
+only rewording, reordering, and emphasis, tells the model to include job
+keywords only where the candidate's real experience supports them, asks for
+strong action verbs and preserved numbers, and requires a JSON object in the
+exact input schema. Two sentences specifically address prompt injection: the job
+description is described as data, and the user prompt strips any literal
+\code{<job_description>} tags from the job text so the text cannot close its own
+delimiter and escape into instruction space.
+
+None of that is a complete defence. A determined injection could still produce
+bad output; the reason it does not reach the document is the validator.
+
+\subsection{Validation}
+
+\code{tailorResume} treats the model's reply as a set of proposals. It starts
+from a copy of the original document and considers each field independently;
+anything absent, malformed, or suspicious is ignored. The rules are summarised
+in Table~\ref{tab:validator}.
+
+\begin{table}[htbp]
+\centering
+\caption{Validation rules for AI output}
+\label{tab:validator}
+\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.3cm} Y >{\raggedright\arraybackslash}p{4.3cm}@{}}
+\toprule
+\textbf{Field} & \textbf{Rule} & \textbf{On failure}\\
+\midrule
+Personal details & Must equal the original after normalising case, spaces, and dashes. & Original kept; warning shown.\\
+Summary & Non-empty, at most 700 characters, no new numbers or named terms. & Original kept; specific warning.\\
+Entries & Same number of entries; matched by id. Role, company, dates, degree, school, year, name, and link must be unchanged. & Entry kept; warning names the field.\\
+Bullets & Non-empty, no extra lines, no new numbers or named terms. & Original text kept; reason stated.\\
+Skills & Every returned skill must already exist in the original. & Unknown skills dropped; omitted known skills re-appended.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The fact checker derives two allow-lists from the complete original text: every
+number, and every named term, where a named term is a word that is capitalised
+and not sentence-initial, or that contains a digit, \code{+}, or \code{\#}. A
+proposed number or name outside those sets is rejected. Matching permits a trailing
+\code{s} in either direction so pluralisation does not trip the check. This is
+what stops a model from introducing ``Kubernetes'', ``AWS'', or ``SQL'' into a
+resume that never mentioned them, even when the posting asks for exactly those
+things.
+
+\begin{warnbox}[title={Where the check does not reach}]
+The check is conservative but not complete. A newly invented lowercase
+technology inside a bullet (``docker'', ``terraform'') is not a named term, and
+a proper noun at the start of a sentence is treated as sentence-initial and
+allowed. Numbers are compared as strings, so ``1,500'' does not licence
+``1500''. These gaps are acceptable for a rewriting tool that starts from a
+human-authored document, but they mean the feature must not be advertised as a
+formal guarantee of truth.
+\end{warnbox}
+
+Every rejection produces a plain-language warning. The interface shows warnings
+in a collapsible panel, and it prefers the model's own change notes only when
+those notes exist and no warnings occurred; otherwise it generates notes from
+the actual differences. If nothing changed, it says so.
+
+\subsection{Reviewing and applying changes}
+
+Tailored output is never applied automatically. The panel compares the original
+snapshot with the proposal section by section (summary, skills, and one entry
+per job), and the user accepts or keeps each one. Accepting writes the whole
+section through a single action, so the operation is atomic and idempotent.
+Switching a decision back restores the original value, which makes the control
+genuinely reversible, and ``Accept all'' applies every remaining change at once.
+Regenerating first restores any accepted sections and asks for confirmation if
+anything had been applied.
+
+Because accepted text enters the live document, the keyword score changes
+immediately. The panel shows the score at the start of the run and the current
+score with a delta, which gives honest feedback rather than a decorative
+animation.
+
+Rate limits are handled with a client-side cooldown: ten seconds after success,
+sixty after an HTTP 429, five after other errors, and none for key errors. The
+countdown is rendered inside the disabled button, because a disabled control
+with no explanation is one of the small cruelties of modern interfaces. This
+cooldown is politeness, not security; the provider's own limits remain
+authoritative.
+
+On first use, a modal explains that AI can make mistakes, that every line must
+be reviewed, and that the user must not claim skills they do not have. The
+notice is stored locally so it appears once, and a shortened version remains
+visible above the results.
+
+\section{Preview and pagination}
+
+\subsection{A4 and the page model}
+
+The preview is built in CSS pixels at the conventional 96\,dpi reference, using
+the ISO~216 \cite{a4} dimensions:
+
+\begin{equation}
+W = \frac{210\cdot 96}{25.4} = 793.70\,\text{px},\qquad
+H = \frac{297\cdot 96}{25.4} = 1122.52\,\text{px}.
+\end{equation}
+
+Pages are real elements of exactly that size. The preview is scaled down with a
+CSS transform rather than re-laid-out, so line breaks and page breaks are
+identical at every zoom level.
+
+Content is converted to \emph{units}, where a unit is one atomic piece of
+layout: the header, a section heading with its first entry, a continuation
+bullet, a contact block, a skill row. Units are the granularity at which
+pagination decides. Empty sections produce no units and no heading, which is
+what lets a half-finished resume still look intentional.
+
+The five templates differ in column structure and photo placement rather than in
+content. \emph{Classic} and \emph{elegant} are single-column with a centred
+header; \emph{minimal} uses a label column and hairline rules; \emph{modern} and
+\emph{sidebar} have a tinted side column holding contact details, skills, and
+the photo. A template decides what goes in which column and how it is styled;
+the document itself is unchanged.
+
+\subsection{Measuring instead of guessing}
+
+The central trick of the renderer is that it does not estimate heights.
+Rendering the page once and reading the browser's own measurements avoids
+duplicating CSS layout in JavaScript. The procedure is:
+
+\begin{enumerate}
+  \item append a hidden ``measure host'' to the document body, containing one
+        page with one column per template column;
+  \item insert every unit into its column;
+  \item read each unit's bounding-box height;
+  \item compute the column capacity as the page height minus the column's
+        vertical padding, read from computed styles;
+  \item remove the host.
+\end{enumerate}
+
+The host is positioned far off-screen and made invisible, so it is laid out but
+never seen. Because all units are measured together in the same column, margins
+and collapsing behave exactly as they will on the final page.
+
+Packing then proceeds greedily in content order:
+
+\begin{lstlisting}[caption={Greedy page fill},label={lst:fill}]
+const pages = [[]]; let used = 0;
+for (const unit of units) {
+  if (pages.at(-1).length && used + unit.height > capacity + 0.5) {
+    pages.push([]); used = 0;
+  }
+  pages.at(-1).push(unit.node);
+  used += unit.height;
+}
+\end{lstlisting}
+
+The half-pixel tolerance absorbs rounding. Greedy packing is a deliberate
+choice: a resume should keep its section order, and reordering content to save
+space would be surprising. A long experience entry with several bullets is the
+one case that is split, and it is split at bullet boundaries so the role and
+company stay with the first bullet.
+
+Highlighting is applied after the pages are inserted, never before. Marks change
+text widths and would otherwise corrupt the measurements taken during layout;
+since highlighting is purely visual and excluded from print and PDF, applying it
+afterwards is both correct and cheaper.
+
+A resize observer refits the preview scale when the container changes, but it
+does not rebuild the pages, because rebuilding on every resize would thrash
+layout.
+The preview rebuilds after edits, template or accent changes and keyword
+highlighting updates. A \code{loadingdone} listener on the browser's font
+set triggers another measurement when fonts finish loading.
+
+\section{PDF export}
+
+\subsection{Two pipelines}
+
+Table~\ref{tab:pdf-compare} is the clearest statement of why both exporters
+exist. They are not redundant; they are answers to different questions.
+
+\begin{table}[htbp]
+\centering
+\caption{The two PDF pipelines}
+\label{tab:pdf-compare}
+\small
+\begin{tabularx}{\linewidth}{@{}p{3.1cm} Y Y@{}}
+\toprule
+ & \textbf{Raster pipeline} & \textbf{Vector pipeline}\\
+\midrule
+Entry point & Preview panel, ``Download PDF'' & Tailor panel, ``Download Original / Tailored''\\
+Renderer & DOM pages $\rightarrow$ canvas $\rightarrow$ JPEG $\rightarrow$ jsPDF & jsPDF text and drawing primitives\\
+Text layer & None; the page is an image & Real, selectable, searchable text\\
+Fonts & Whatever the browser renders & Standard PDF fonts (Helvetica, Times), Latin-1 only\\
+Layout & Pixel-identical to the preview & An independent approximation of each template\\
+File size & Large & Small\\
+ATS suitability & Poor & Good\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Raster export}
+
+html2pdf.js is injected from cdnjs on first use and the load promise is cached.
+Before capture the code waits for \code{document.fonts.ready} and decodes every
+image, which prevents half-loaded fonts and portraits. Because the DOM pages are
+already paginated, the exporter renders each page separately rather than letting
+html2pdf paginate a tall element: it renders the first page to obtain a jsPDF
+instance, deletes any extra pages the library created, then adds each page as an
+image at 210\,mm width. Rendering at three times scale gives roughly 288\,dpi on
+A4, and JPEG quality is 0.95. Three pages can easily exceed several megabytes,
+which is the price of fidelity.
+
+\subsection{Vector export}
+
+The vector engine is effectively a small typesetting engine. It works in PDF
+points (A4 is 595.28\,$\times$\,841.89\,pt), and every template defines the main
+column's inset, width, and vertical bounds, with fixed sidebar widths for the
+two-column layouts. Content is expressed as blocks with a height and a list of
+drawing commands.
+
+Wrapping is measured with the PDF library's own text-width function for the
+exact font, style, and size, and words longer than the line are broken character
+by character. That is what keeps long URLs and company names inside the margin.
+Pagination is a simple cursor: if a block does not fit and the column is not at
+its top, start a new page and reset the cursor. A block is never split by the
+paginator, so a job moves to the next page as a whole, except that experience
+entries longer than a page are split at bullet boundaries, exactly as in the
+preview.
+
+Standard PDF fonts cover Latin-1 only. A cleaner normalises typographic
+punctuation and non-breaking spaces, strips control characters, and attempts to
+decompose accented letters. Anything still outside the range becomes ``?'' and
+the result is flagged as lossy, which the interface reports rather than hides.
+The engine obtains its jsPDF instance through html2pdf rather than declaring a
+second dependency; this keeps the dependency surface small but means the vector
+export also needs the CDN library to be present.
+
+\subsection{Choosing an export}
+
+The division is explained in the interface: the preview button exports exactly
+what is on screen, and the tailor downloads are labelled as ATS-oriented. Browser
+print remains a third, dependency-free path that reuses the DOM pages with an
+A4 print stylesheet and no JavaScript library at all, which is a useful fallback
+when a CDN is unreachable.

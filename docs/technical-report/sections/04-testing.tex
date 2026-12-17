@@ -1,0 +1,316 @@
+% =============================================================================
+%  Chapter 6: testing and results
+% =============================================================================
+
+\chapter{Testing and results}\label{ch:testing}
+
+\section{How the project was tested}
+
+It is easier to describe what was not tested than what was. The repository
+contains no unit tests, no end-to-end tests, no lint configuration, and no CI
+pipeline. That is a real weakness of the project, not an omission from this
+report, and it is the first item in the future work of
+Chapter~\ref{ch:conclusion}.
+
+What was done was a mix of measurement, manual testing, and source review:
+
+\begin{itemize}
+  \item a clean dependency install and a production build, to obtain real bundle
+        sizes and build time;
+  \item a production dependency audit and a full audit, to check for known
+        vulnerabilities;
+  \item a structured manual test pass over the main user journeys, listed in
+        Table~\ref{tab:manual};
+  \item a security and privacy review by reading every data flow and every use
+        of dynamic content; and
+  \item an accessibility review against the WCAG~2.2 \cite{wcag} checklist,
+        covering structure, forms, keyboard operation, and motion.
+\end{itemize}
+
+The original manual pass was performed in current Chrome and Firefox. No screen-reader
+session, no automated accessibility scan, and no systematic mobile-device matrix
+was completed; those gaps are stated where they affect a conclusion.
+
+\paragraph{Checks after the interface update.}
+A separate Playwright run exercised the production build in Chrome. With
+external requests blocked, Chrome loaded the locally bundled fonts. On an empty
+draft, download was disabled and the blank page was hidden in print media.
+Choosing Summary moved focus to its heading. After entering a summary and a
+posting, Ctrl+Enter displayed keyword results. Reloading restored the summary.
+In dark mode the page width stayed within the viewport at 320, 390, 520,
+900, 901 and 1024 CSS pixels. The four narrower widths also exercised both
+tabs. These checks used a desktop browser with resized viewports.
+
+The site title stayed visible at 320 CSS pixels. Activating the title with
+Enter animated all eleven letters. With reduced motion enabled, clicking the
+title returned to the builder without animating the letters.
+
+The tracker moved focus to Skills. Dropping a two-page PDF populated the
+job field with text from both pages. The file input also accepted the PDF.
+Cancelling replacement or submitting a damaged file preserved the prior
+description. A blank PDF produced a message explaining the need for
+selectable text.
+
+\section{Build and bundle results}
+
+The production build completed in 2.71\,s, transforming 54 modules. The emitted
+assets are reported in Table~\ref{tab:build}. Gzip sizes are what a server would
+actually send for the text assets.
+
+\begin{table}[htbp]
+\centering
+\caption{Measured production bundle (Vite 5.4.21)}
+\label{tab:build}
+\begin{tabular}{@{}l r r@{}}
+\toprule
+\textbf{Asset} & \textbf{Raw} & \textbf{Gzip}\\
+\midrule
+\code{index.html} & 4.37\,kB & 1.50\,kB\\
+\code{assets/index-*.css} & 57.28\,kB & 14.77\,kB\\
+\code{assets/index-*.js} & 256.52\,kB & 86.54\,kB\\
+\midrule
+Initial HTML, CSS and JS & 318.17\,kB & 102.81\,kB\\
+Latin font files & 46.82\,kB & \\
+PDF importer (on demand) & 457.94\,kB & 136.04\,kB\\
+PDF worker (on demand) & 1,232.30\,kB & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The initial HTML, stylesheet and script total 102.81\,kB compressed.
+Font subsets load according to the characters on screen. The PDF importer
+and worker load only when a user selects or drops a file. Smart mode and
+raster export also load their libraries on demand.
+
+\section{Manual functional testing}
+
+Table~\ref{tab:manual} records the journeys tested by hand, the result, and any
+follow-up. The pass was repeated after each of the late fixes described in
+\S\ref{sec:defects}.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.05}
+\caption{Manual functional test results}
+\label{tab:manual}
+\footnotesize
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.5cm} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}p{3.9cm}@{}}
+\toprule
+\textbf{Scenario} & \textbf{What was checked} & \textbf{Result}\\
+\midrule
+Compose and reload & Every section filled; tab closed and reopened. & Pass: content, template, accent restored\\
+Corrupt stored data & Malformed JSON, wrong types, unknown template. & Pass: clean document, no crash\\
+Oversized content & Twenty entries per section, long bullets, maximum job text. & Pass, with visible preview latency\\
+Photo crop & Transparent PNG, large JPEG, keyboard nudge, zoom, cancel. & Pass: white-backed JPEG output\\
+Keyword match & Empty, short, and normal postings; C++, .NET, Node.js spellings. & Pass: names match across spellings\\
+Tips & Empty summary, unquantified bullets, weak verbs, skills gap. & Pass\\
+Highlight toggle & Repeated toggling; name and contact must stay unmarked. & Pass after the DOM fix\\
+Vector PDF & Export, select and search text in a reader. & Pass: no blank pages\\
+Raster PDF & Two-page export compared with the preview. & Pass after the extra-page fix\\
+AI review & Accept, keep, reverse a section, then regenerate. & Pass: score updates at once\\
+AI rejection & Invented number, changed employer, extra bullet, invented skill. & Pass: rejected with warnings\\
+AI failures & No key, wrong key, rate limit, malformed JSON, offline. & Pass: specific messages\\
+Offline use & Editing, preview, matching, vector export with no network. & Partial: export needs the cached library\\
+Keyboard and print & Full keyboard pass; print-to-PDF in Chrome and Firefox. & Pass, with two focus fixes; A4 output\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The ``partial'' result is worth explaining. Once the CDN library has been
+loaded, the browser cache usually serves it offline, but the application does
+not bundle or service-worker it. A first-ever export while offline fails, and
+the interface correctly explains the alternative (browser print). Claiming full
+offline export would be inaccurate.
+
+\section{The finished application}
+
+Figures~\ref{fig:builder} to~\ref{fig:mobile} show the production build in
+Chrome. The desktop views show the starting state. The narrow view shows
+an edited draft after keyword analysis.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\linewidth]{figures/builder.png}
+\caption{The empty builder shows a section tracker on the left and a blank A4
+page on the right. Users can try the template controls before typing.}
+\label{fig:builder}
+\end{figure}
+
+Figure~\ref{fig:builder} also shows the restored-session notice. The last
+document was reloaded from local storage without a login, which is the everyday
+case rather than a demonstration.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.86\linewidth]{figures/job-match.png}
+\caption{Job Match before analysis. Users can drop a PDF, choose a file or paste
+text. The description stays editable before analysis.}
+\label{fig:job-match}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{minipage}[t]{0.55\linewidth}
+\centering\vspace{0pt}
+\includegraphics[width=\linewidth]{figures/ai-settings.png}
+\caption{AI settings. A provider is chosen, a free key is pasted, and the same
+dialog offers a connection test. The notice states where the key is stored.}
+\label{fig:ai-settings}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.39\linewidth}
+\centering\vspace{0pt}
+\includegraphics[width=0.85\linewidth]{figures/mobile.png}
+\caption{Dark mode at 390\,px. The Preview \& PDF tab groups export,
+keyword highlighting and template controls.}
+\label{fig:mobile}
+\end{minipage}
+\end{figure}
+
+\section{Defects found and fixed}\label{sec:defects}
+
+The most useful part of the project's history is the list of things that broke.
+Four of them changed the design, not just the code.
+
+\paragraph{The ES-module export crash.} Both \file{matcher.js} and
+\file{semantic.js} assign their public API to \code{globalThis} as well as
+exporting it. That looked redundant, and removing it looked like cleanup. It was
+not: the preview's highlight walker reads \code{window.ResumeMatcher}, and the
+semantic engine delegates band calculation to a global. An earlier attempt to
+make the modules ``pure'' left the exported binding undefined at runtime with no
+build error, and keyword highlighting silently stopped working. The fix
+(commit \texttt{48d4531}) restored the dual export and added a comment
+explaining why it must stay. The lesson is the one this report keeps returning
+to: a bundler cannot see a dependency expressed through a global.
+
+\paragraph{Duplicate PDF pages.} The first raster exporter let html2pdf paginate
+the already-paginated page, which produced a trailing blank page and, on longer
+documents, split pages mid-element. Rendering one page at a time and deleting
+the library's own extra pages fixed it.
+
+\paragraph{Late fonts and page breaks.} During development, previews occasionally
+broke a page in the wrong place on the first load, then corrected themselves
+after an edit. The cause was a web font arriving after measurement had run, so
+the recorded heights belonged to the fallback. The preview now remeasures when font loading finishes. The export path
+waits for \code{document.fonts.ready} before capture.
+
+\paragraph{Models that ignore JSON mode.} Despite a JSON-only instruction, both
+providers occasionally returned a fenced block or a sentence before the object.
+The parser was made tolerant, and a second attempt is made before failing. This
+did not remove malformed output entirely, but it turned a visible failure into a
+rare one.
+
+Smaller fixes included making the toast and screen-reader announcer not duplicate
+the same message, clamping the crop frame so it can never expose the background,
+and preventing the save badge from claiming success when storage was blocked.
+
+\section{Security and privacy review}
+
+The review treated the browser origin as the trust boundary. Table~\ref{tab:sec}
+summarises the findings; none was exploitable in normal use, but two deserve
+attention before a public deployment.
+
+\begin{table}[htbp]
+\centering
+\caption{Security and privacy findings}
+\label{tab:sec}
+\small
+\begin{tabularx}{\linewidth}{@{}l l Y@{}}
+\toprule
+\textbf{ID} & \textbf{Severity} & \textbf{Finding}\\
+\midrule
+S1 & High & No Content-Security-Policy or Subresource Integrity; two script CDNs execute with origin privileges.\\
+S2 & Medium & API keys are stored in plaintext in local storage.\\
+S3 & Medium & No automated dependency auditing; two development-server advisories remain until a Vite major upgrade.\\
+S4 & Low & The upload accepts any image MIME type, including SVG and animated GIF, although both are rasterised safely.\\
+S5 & Low & No explicit key-deletion button or session-only option.\\
+S6 & Low & No error boundary; an unexpected render error blanks the app and may lose unsaved edits.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The review also confirmed several good properties. No code path uses
+\code{innerHTML} or \code{dangerouslySetInnerHTML}: the preview is built with
+\code{createElement} and \code{textContent}, so user content and AI output are
+always treated as text. Stored data is rebuilt and validated on load. All
+endpoints are HTTPS, the PDF script sets \code{referrerPolicy="no-referrer"},
+and external links use \code{rel="noopener noreferrer"}.
+
+The privacy claim, that the resume stays in the browser unless AI is used, held
+for editing, preview, keyword matching, semantic matching, and both PDF paths. Semantic mode downloads weights but does not upload text. The claim does
+not hold for tailoring, which sends the resume and job text to the chosen
+provider, and the interface discloses that separately. Photos are re-encoded
+through a canvas, which strips EXIF metadata including GPS coordinates.
+
+\section{Accessibility review}
+
+The application implements the structural parts of accessibility well. It has a
+skip link, landmarks, a real heading outline, labelled inputs, native dialogs and
+disclosure widgets, two live regions for announcements, and keyboard paths for
+every interaction including photo cropping. Reduced motion disables animation
+globally and in the gauge script, forced-colour mode keeps focus rings visible,
+and match bands communicate through number and words as well as colour.
+
+Testing found that the main keyboard journey worked and that focus was restored
+after dialogs closed in both browsers tested. It also found two focus-order
+problems in the mobile tab layout, which were fixed.
+
+Several things remain unverified and should be treated as risks rather than
+passes: the actual output of NVDA, JAWS, or VoiceOver for the live regions; the
+contrast ratio of muted hint text and the translucent soft-accent backgrounds;
+behaviour at 400\% zoom in Firefox; and the accessibility tree of the generated
+preview pages. An automated scan plus a short manual screen-reader script would
+close most of this gap, and it has not yet been run.
+
+\section{Performance observations}
+
+Three costs were measured or observed, and one was only reasoned about.
+
+\paragraph{Initial load.} The 102\,kB compressed initial text payload is comfortable;
+first paint is dominated by React and the bundled PDF engine, not by the optional
+features.
+
+\paragraph{Preview rebuild.} The preview rebuilds all pages on every content,
+template, accent, or highlight change, performing a synchronous double layout:
+once in the measure host and once when the real nodes are inserted. For a normal
+one- or two-page resume this is a few milliseconds and feels immediate. With a
+maximal document (twenty entries per section, long bullets) it becomes visible
+on a slow machine. There is no debounce around the rebuild; a deferral would be
+the obvious remedy if measurement showed it was needed.
+
+\paragraph{Auto-save.} The whole document, including the photo data URL, is
+serialised every 250\,ms of idle time. A maximum-size photo is about two million
+characters, so a save can stringify and write roughly 2\,MB even though the
+photo never changes. On browsers where that write is blocking, typing pauses
+briefly. Moving the photo to its own key and saving it only when it changes
+would remove the cost cheaply.
+
+\paragraph{Smart mode.} The first run downloads about 23\,MB and shows progress
+from a custom tracker that sums bytes across files and holds at 99\% until the
+model is usable. After that, cached embeddings make re-scoring cheap.
+
+\section{Evaluation against the objectives}
+
+Table~\ref{tab:eval} revisits the objectives from Chapter~\ref{ch:intro}. The
+project met its functional goals; the shortfalls are in verification and in
+deployment hardening rather than in features.
+
+\begin{table}[htbp]
+\centering
+\caption{Objectives and outcomes}
+\label{tab:eval}
+\small
+\begin{tabularx}{\linewidth}{@{}l Y l@{}}
+\toprule
+\textbf{Objective} & \textbf{Outcome} & \textbf{Status}\\
+\midrule
+Client-only editor & No backend, account, or installation; static bundle. & Met\\
+Measured A4 preview & Real page breaks in five templates, measured in a live DOM. & Met\\
+Job-fit feedback & Keyword score, optional semantic score, structural tips. & Met\\
+Safe AI tailoring & Prompt plus deterministic validator; section-level review. & Met, with documented gaps\\
+Dual PDF export & Raster and vector paths, plus browser print. & Met\\
+Accessibility & Structure and keyboard support implemented; assistive-technology output unverified. & Partial\\
+Honest documentation & This report, including limitations. & Met\\
+Automated verification & No test harness exists. & Not met\\
+\bottomrule
+\end{tabularx}
+\end{table}

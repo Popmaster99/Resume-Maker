@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ACCENT_PRESETS, TEMPLATES } from "../lib/resume.js";
+import { ACCENT_PRESETS, TEMPLATES, hasContent } from "../lib/resume.js";
 import { applyHighlights, buildPages, downloadPdf, fitPreview } from "../lib/preview.js";
 
 const TEMPLATE_LABELS = {
@@ -25,7 +25,14 @@ export default function PreviewPanel({
   const [ready, setReady] = useState(false);
   const [pageCount, setPageCount] = useState(0);
   const [pdfBusy, setPdfBusy] = useState(false);
-  const lastCount = useRef(0);
+  const [fontRevision, setFontRevision] = useState(0);
+  const empty = !hasContent(data);
+
+  useEffect(() => {
+    const remeasure = () => setFontRevision(value => value + 1);
+    document.fonts.addEventListener("loadingdone", remeasure);
+    return () => document.fonts.removeEventListener("loadingdone", remeasure);
+  }, []);
 
   useEffect(() => {
     const pagesEl = pagesRef.current;
@@ -35,10 +42,10 @@ export default function PreviewPanel({
     pagesEl.replaceChildren(...pages);
     setPageCount(pages.length);
     setReady(true);
-    applyHighlights(pagesEl, highlightOn ? stems : null);
+    applyHighlights(pagesEl, !empty && highlightOn ? stems : null);
     fitPreview(areaRef.current);
-    lastCount.current = pages.length;
-  }, [data, settings, stems, highlightOn]);
+    if (empty) areaRef.current.scrollTop = 0;
+  }, [data, settings, stems, highlightOn, empty, fontRevision]);
 
   useEffect(() => {
     const area = areaRef.current;
@@ -70,11 +77,10 @@ export default function PreviewPanel({
 
   return (
     <section className="panel panel--preview" id="panel-preview" role="tabpanel" aria-labelledby="tab-preview">
-      <h3 className="sr-only">Live preview</h3>
-
-      <div className="toolbar">
+      <div className="preview-head">
+        <h3>Live preview</h3>
         <div className="toolbar__group toolbar__group--end">
-          <button type="button" className="btn btn--sm" onClick={handlePdf} disabled={pdfBusy} aria-busy={pdfBusy || undefined}>
+          <button type="button" className="btn btn--sm" onClick={handlePdf} disabled={empty || pdfBusy} aria-busy={pdfBusy || undefined}>
             <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14" />
             </svg>
@@ -82,7 +88,9 @@ export default function PreviewPanel({
           </button>
         </div>
 
-        {stems && (
+      </div>
+      <div className="toolbar">
+        {stems && !empty && (
           <div className="toolbar__group">
             <label
               className="check"
@@ -108,7 +116,7 @@ export default function PreviewPanel({
                   checked={settings.template === template}
                   onChange={() => onTemplate(template)}
                 />
-                <span>{TEMPLATE_LABELS[template]}</span>
+                <span><i aria-hidden="true" className={`layout-icon layout-icon--${template}`} />{TEMPLATE_LABELS[template]}</span>
               </label>
             ))}
           </div>
@@ -132,7 +140,7 @@ export default function PreviewPanel({
                 <span style={{ "--c": preset.value }} />
               </label>
             ))}
-            <label className="swatch swatch--custom" title="Custom color">
+            <label className={"swatch swatch--custom" + (ACCENT_PRESETS.some((p) => p.value === settings.accent) ? "" : " is-selected")} title="Custom color">
               <input
                 type="color"
                 value={settings.accent}
@@ -146,6 +154,7 @@ export default function PreviewPanel({
       </div>
 
       <div
+        data-empty={empty}
         className="page-area"
         data-ready={ready ? "true" : "false"}
         tabIndex={0}

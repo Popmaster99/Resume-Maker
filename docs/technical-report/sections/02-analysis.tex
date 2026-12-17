@@ -1,0 +1,418 @@
+% =============================================================================
+%  Chapters 3–4: analysis and design
+% =============================================================================.
+
+\chapter{System analysis and requirements}\label{ch:analysis}
+
+\section{Looking at what already exists}
+
+Before designing anything, we looked at what a job seeker can already use. The
+tools fall into four rough groups, each good at one thing.
+
+\begin{table}[htbp]
+\centering
+\caption{Existing categories of resume tooling and the gap each leaves}
+\label{tab:existing}
+\small
+\begin{tabularx}{\linewidth}{@{}p{3.4cm} Y Y@{}}
+\toprule
+\textbf{Category} & \textbf{What it does well} & \textbf{What it leaves out}\\
+\midrule
+Design-first builders & Attractive templates, easy drag-and-drop editing. & Usually require an account and store the resume on their servers; export is often image-based or paywalled.\\
+ATS scanners & Report keyword coverage against a posting. & Rarely help fix the resume; some upload the file to a server; scores are opaque.\\
+AI writing assistants & Produce fluent, tailored prose quickly. & No reliable check that the output is true; commonly invent skills and metrics.\\
+Office word processors & Complete control over layout. & Pagination is manual, ATS-friendliness is accidental, and analysis is absent.\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+No single category covered the combination we wanted: private by default,
+free to run, honest about what its scores mean, capable of producing both a
+beautiful and a parseable document, and careful about AI output. That
+combination, rather than any one feature, is the project's reason to exist.
+
+\section{The proposed system}
+
+\product{} is a single-page web application with four working areas.
+
+\begin{description}[leftmargin=0pt,style=nextline,itemsep=4pt]
+  \item[Build] A form for personal details, summary, experience, education,
+    projects, skills, and an optional passport-style photo. Everything is saved
+    automatically in the browser.
+  \item[Preview] A true A4 rendering of the resume in one of five templates,
+    with a choice of accent colour and keyword highlighting.
+  \item[Match] A job description is pasted or imported from a PDF and compared with the resume,
+    producing a keyword score, a list of matched and missing keywords,
+    optional semantic scores, and short tips.
+  \item[Tailor] An optional AI rewrite, applied section by section after review,
+    with each suggestion checked against the original before it can be accepted.
+\end{description}
+
+The browser extracts a job posting from a local PDF. The file remains on
+the device. The extracted text follows the same storage and analysis path as
+pasted text. Choosing AI tailoring sends the posting and resume text to the
+configured provider.
+
+\section{Functional requirements}
+
+Table~\ref{tab:req} lists the requirements that the finished application
+implements. They were written after the first prototype, when it became clear
+which behaviours actually mattered, and they are stated in terms a user would
+recognise rather than as internal interfaces.
+
+\begin{table}[htbp]
+\centering
+\caption{Functional requirements}
+\label{tab:req}
+\small
+\begin{tabularx}{\linewidth}{@{}p{0.8cm} Y p{4.2cm}@{}}
+\toprule
+\textbf{ID} & \textbf{Requirement} & \textbf{Where it lives}\\
+\midrule
+F1 & Compose a resume from personal details, summary, experience, education, projects, and skills. & \file{Builder.jsx}\\
+F2 & Save content locally and restore it on the next visit, tolerating corrupt or hostile stored data. & \file{resume.js}\\
+F3 & Show a real A4 preview with true page breaks in five templates and a custom accent colour. & \file{preview.js}, CSS\\
+F4 & Accept, crop, and store an optional passport photograph. & \file{PhotoCropDialog.jsx}\\
+F5 & Score the resume against a job description and show matched and missing keywords. & \file{matcher.js}\\
+F6 & Offer concrete tips that improve job fit without encouraging invented experience. & \file{matcher.js}\\
+F7 & Optionally compare meaning using in-browser embeddings, with download progress. & \file{semantic.js}\\
+F8 & Optionally rewrite summary, skills, and bullets through an LLM, with per-section accept and reject. & \file{tailor.js}, \file{TailorPanel.jsx}\\
+F9 & Export a visually faithful PDF of the preview. & \file{preview.js}\\
+F10 & Export a selectable-text PDF suitable for ATS parsing. & \file{resume-pdf.js}\\
+F11 & Work offline for editing, preview, keyword matching, and vector export once loaded. & architecture\\
+F12 & Support keyboard use, screen readers, dark mode, reduced motion, forced colours, and printing. & components, CSS\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Non-functional requirements}
+
+\begin{itemize}
+  \item \textbf{Privacy.} No resume content leaves the browser unless the user
+        explicitly runs the AI feature. No analytics, cookies, or accounts.
+  \item \textbf{Performance.} First load should stay under a few hundred
+        kilobytes compressed; typing and preview updates should feel immediate
+        for a normal one- or two-page resume.
+  \item \textbf{Reliability.} A corrupt local-storage entry must never prevent
+        the app from starting. A failed optional feature must degrade to the
+        features that still work.
+  \item \textbf{Accessibility.} The application should be operable by keyboard,
+        understandable to a screen reader, and usable in high-contrast and
+        reduced-motion settings.
+  \item \textbf{Maintainability.} Business logic should live in pure library
+        modules that can be read and tested without a browser, and the visual
+        templates should be isolated from the content model.
+  \item \textbf{Portability.} The built bundle should be static files deployable
+        on any web host.
+\end{itemize}
+
+\section{Constraints and assumptions}
+
+The project was constrained by the course timeline, a single developer, and the
+decision to avoid paid infrastructure. The most consequential assumptions were:
+
+\begin{enumerate}
+  \item users have a modern browser (roughly Chrome/Edge 111, Firefox 113, or
+        Safari 16.4, because the styling uses \code{color-mix()} and the code
+        uses \code{<dialog>}, \code{ResizeObserver}, and dynamic
+        \code{import()});
+  \item the resume is in English, since both the stemmer and the stop-word list
+        are English;
+  \item a user who wants AI tailoring already has, or is willing to create, a
+        free API key with Gemini or Groq; and
+  \item a one-page or two-page resume is the normal case, so client-side
+        analysis is fast enough without a server.
+\end{enumerate}
+
+\section{Feasibility}
+
+\paragraph{Technical.} Every required capability has a mature browser API or a
+small open-source library. React and Vite cover the interface and build; CSS
+covers layout and print; jsPDF and html2pdf cover the two export paths; and
+Transformers.js runs a small embedding model in WebAssembly. No component
+required infrastructure the developer could not run locally.
+
+\paragraph{Economic.} The application has no running cost beyond static hosting,
+which is available free. The AI feature uses the user's own key, so the project
+does not pay per request. All libraries are open source.
+
+\paragraph{Operational.} Deployment is a folder of static files. There is no
+database to back up, no server to patch, and no account system to support.
+The trade-off is that support for sync, recovery, and multi-device use is
+absent by design.
+
+\section{Work plan}
+
+The project was planned across roughly 24 weeks, with implementation overlapping
+testing from the midpoint onward. Table~\ref{tab:plan} shows the plan as it was
+actually followed, including the rework that the late bug fixes required.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.02}
+\caption{Project work plan}
+\label{tab:plan}
+\footnotesize
+\begin{tabularx}{\linewidth}{@{}p{2.6cm} p{1.7cm} Y Y@{}}
+\toprule
+\textbf{Phase} & \textbf{Weeks} & \textbf{Main activities} & \textbf{Output}\\
+\midrule
+Research & 1--4 & Study ATS behaviour, matching methods, PDF generation, accessibility; review existing tools. & Literature notes, problem statement\\
+Requirements & 5--6 & Define functional and non-functional requirements; choose scope and stack. & Requirement list, work plan\\
+Design & 7--9 & Data model, module boundaries, interface sketches, pagination strategy. & Architecture and wireframes\\
+Core build & 10--16 & Editor, storage, preview, templates, photo crop, print styles. & Working editor and preview\\
+Analysis build & 15--18 & Keyword matcher, tips, semantic mode, job-match interface. & Match feature complete\\
+AI build & 18--20 & Provider adapters, prompt, validator, section-by-section review UI. & Tailoring feature complete\\
+Export build & 20--21 & Raster export, vector layout engine, file naming. & Both PDF paths\\
+Hardening & 22--23 & Bug fixing, empty and error states, keyboard access, performance checks. & Release candidate\\
+Test \& report & 22--24 & Manual test passes, build measurement, documentation, report writing. & Final build and this report\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% =============================================================================
+\chapter{System design}\label{ch:design}
+
+\section{Architecture at a glance}
+
+The application is a static bundle: HTML, CSS, JavaScript, and a few images. One
+browser tab owns all state. Figure~\ref{fig:context} shows the runtime picture.
+Solid arrows are local data flow; dashed arrows are optional network calls that
+happen only when the user invokes the corresponding feature.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  font=\sffamily\small,
+  box/.style={draw=rule,fill=white,rounded corners=3pt,align=left,inner sep=7pt,minimum height=1.0cm},
+  svc/.style={draw=plum!45,fill=panel,rounded corners=3pt,align=left,inner sep=7pt},
+  arr/.style={-{Latex[length=2mm]},draw=muted,thick},
+  dasharr/.style={-{Latex[length=2mm]},draw=muted,thick,dashed}
+]
+\node[box,minimum width=8.4cm,minimum height=6.3cm,anchor=north west] (browser) at (0,0) {};
+\node[anchor=north west,font=\sffamily\bfseries\color{plum}] at (0.18,-0.12) {Browser tab (origin)};
+\node[box,minimum width=7.7cm] (app) at (4.2,-2.05) {React SPA\\(state, views, engines)};
+\node[box,minimum width=3.5cm,minimum height=1.5cm] (ls) at (2.15,-4.55) {\code{localStorage}\\resume, settings,\\keys, drafts};
+\node[box,minimum width=3.7cm,minimum height=1.5cm] (dom) at (6.15,-4.55) {DOM\\A4 preview\\+ hidden measure host};
+\draw[arr] (app.west) -- ++(-1.1,0) |- (ls.west);
+\draw[arr] (app.east) -- ++(1.0,0) |- (dom.east);
+
+\node[svc,anchor=west] (llm) at (9.6,-1.55) {Gemini / Groq REST API\\\footnotesize(user API key, only on Tailor)};
+\node[svc,anchor=west] (cdn) at (9.6,-3.05) {jsDelivr + model hub\\\footnotesize(Smart mode only)};
+\node[svc,anchor=west] (pdf) at (9.6,-4.45) {cdnjs\\\footnotesize(html2pdf.js, on export)};
+\draw[dasharr] (app.east) -- (llm.west);
+\draw[dasharr] (app.east) -- (cdn.west);
+\draw[dasharr] (app.east) -- (pdf.west);
+\node[draw=rule,dashed,rounded corners=3pt,fit=(browser),inner sep=2pt] {};
+\node[font=\sffamily\scriptsize\color{muted},anchor=south] at (4.2,0.08) {trust boundary};
+\end{tikzpicture}
+\caption{Runtime context. Only the user, the tab, and three optional service
+families exist. No resume data is sent to the library CDNs.}
+\label{fig:context}
+\end{figure}
+
+The layering is deliberately plain. Components hold no resume data of their own;
+they receive the document and callbacks from \file{App.jsx}. Libraries are pure
+functions over plain objects wherever possible. Renderers read the document and
+produce DOM or PDF, but never write to it. This is the shape that makes the
+feature set tractable: adding a template or a matching signal does not require
+touching the editor.
+
+\section{Guiding principles}
+
+Four principles explain most of the code base.
+
+\begin{enumerate}
+  \item \textbf{Content is data, not markup.} Everything the user types lives in
+        one JSON-serialisable object. No analyzer parses HTML, and switching
+        templates cannot change a score.
+  \item \textbf{The browser is the trust boundary.} There is no server that could
+        lose, sell, or leak a resume. The only outbound traffic is
+        user-initiated and belongs to a feature the user switched on.
+  \item \textbf{AI may rephrase, never invent.} The model is treated as an
+        untrusted editor whose suggestions are checked against the original.
+  \item \textbf{Export must survive the real world.} A resume is read by people
+        and by software, so the product offers an export for each rather than
+        choosing on the user's behalf.
+\end{enumerate}
+
+\section{Data model}
+
+All resume content is one object, defined in \file{src/lib/resume.js}. Its
+informal schema is shown in Listing~\ref{lst:schema}. The shape is intentionally
+boring: strings, arrays of flat records, and a small settings object.
+
+\begin{lstlisting}[caption={The resume document},label={lst:schema}]
+{
+  personal: { name, title, email, phone, location, linkedin, photo },
+  summary: string,
+  experience: [ { id, role, company, dates, bullets } ],
+  education:  [ { id, degree, school, year } ],
+  skills:     [ string ],
+  projects:   [ { id, name, link, description } ],
+  settings:   { template: "classic"|"modern"|"minimal"|"elegant"|"sidebar",
+                accent: "#rrggbb" }
+}
+\end{lstlisting}
+
+A few choices are worth explaining. Bullets are stored as one newline-separated
+string rather than an array, because they are edited in a single textarea and a
+string keeps that control simple and avoids array reconciliation on every
+keystroke. The renderers split the string when they need lines. The
+\code{settings} object lives inside the document, so a template choice travels
+with the saved resume. Personal contact details are stored but deliberately
+excluded from matching, so a user's name or email cannot influence a score.
+
+Every field has a bound. The limits are generous (20 entries per section, 40
+skills, 20,000 characters per text field, a 2,000,000-character photo data URL)
+and exist to cap storage growth and pathological rendering cost rather than to
+constrain normal use. They are enforced twice: once in the interface
+handlers and again when data is loaded from storage.
+
+\section{Module structure}
+
+Figure~\ref{fig:modules} shows the principal runtime imports. The graph is
+acyclic and layered: components at the top, analysis and rendering libraries in
+the middle, and \file{resume.js} as the shared foundation.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[
+  font=\sffamily\scriptsize,
+  mod/.style={draw=rule,fill=white,rounded corners=2pt,inner sep=3pt,align=center,minimum width=2.0cm},
+  lib/.style={draw=plum!40,fill=panel,rounded corners=2pt,inner sep=3pt,align=center,minimum width=2.0cm},
+  core/.style={draw=rose!55,fill=panelb,rounded corners=2pt,inner sep=3pt,align=center,minimum width=2.0cm},
+  arr/.style={-{Latex[length=1.5mm]},draw=muted!85,thin,shorten >=1pt,shorten <=1pt}
+]
+\node[mod] (app) at (0,6.4) {App.jsx};
+
+\node[mod] (builder) at (-5.4,4.9) {Builder.jsx};
+\node[mod] (previewpanel) at (-2.7,4.9) {PreviewPanel.jsx};
+\node[mod] (job) at (0.2,4.9) {JobMatch.jsx};
+\node[mod] (tailorpanel) at (3.2,4.9) {TailorPanel.jsx};
+\node[mod] (settings) at (6.1,4.9) {SettingsDialog.jsx};
+
+\node[core] (resume) at (-5.4,3.3) {resume.js};
+\node[lib] (preview) at (-2.7,3.3) {preview.js};
+\node[lib] (matcher) at (0.2,3.3) {matcher.js};
+\node[lib] (semantic) at (2.3,3.3) {semantic.js};
+\node[lib] (tailor) at (4.4,3.3) {tailor.js};
+\node[lib] (llm) at (6.3,3.3) {llm.js};
+
+\node[lib] (resumefile) at (3.9,1.9) {resumeFile.js};
+\node[lib] (resumepdf) at (2.2,0.6) {resume-pdf.js};
+\node[lib] (diff) at (5.9,1.9) {diff.js};
+
+\draw[arr] (app) -- (builder);
+\draw[arr] (app) -- (previewpanel);
+\draw[arr] (app) -- (job);
+\draw[arr] (app) -- (settings);
+\draw[arr] (builder) -- (resume);
+\draw[arr] (previewpanel) -- (preview);
+\draw[arr] (previewpanel) -- (resume);
+\draw[arr] (job) -- (matcher);
+\draw[arr] (job) -- (semantic);
+\draw[arr] (job) -- (tailorpanel);
+\draw[arr] (settings) -- (llm);
+\draw[arr] (semantic) -- (matcher);
+\draw[arr] (tailor) -- (llm);
+\draw[arr] (tailorpanel) -- (tailor);
+\draw[arr] (tailorpanel) -- (resumefile);
+\draw[arr] (tailorpanel) -- (diff);
+\draw[arr] (resumefile) -- (resumepdf);
+\draw[arr] (preview) -- (resume);
+
+\end{tikzpicture}
+\caption{Module dependency graph. Arrows point from importer to imported module;
+React and asset imports are omitted.}
+\label{fig:modules}
+\end{figure}
+
+The application shell (\file{App.jsx}) is the only orchestrator. It owns the
+document, the UI-level state, and the effects that persist data and trigger
+analysis. The libraries do not import components, which keeps the analysis
+engines usable in isolation, a property that becomes important when we discuss
+testing.
+
+\section{State management}
+
+All shared state lives in \file{App.jsx}; children are controlled components.
+The important split is between \code{job} (the text currently in the job
+textarea) and \code{analyzedJob} (the snapshot that was last scored). Without
+that split, the score would flicker on every keystroke; with it, the Analyze
+button has clean semantics, and the keyword score can still recompute when the
+\emph{resume} changes. This is why the interface can honestly say that scores
+update as the user edits the resume. Editing or replacing the posting clears the previous analysis.
+
+Mutations are collected in a memoised \code{actions} object: one small,
+immutable update per field, entry, skill, template, or accent, plus the
+whole-section replacements used when AI suggestions are accepted. The length
+checks read a ref so they cannot act on a stale render.
+
+Local state stays local. Open accordions, crop geometry, and a draft API key
+live inside the component that needs them and never reach the application
+state. Persisting the theme is done twice on purpose: an inline script in
+\file{index.html} applies the saved theme before first paint to avoid a flash of
+the wrong colours, and a React effect keeps it in sync afterwards.
+
+\section{Persistence and photographs}
+
+Storage is accessed through a defensive wrapper that catches the exceptions
+thrown by private modes, disabled storage, quota limits, and sandboxed iframes.
+Saving is debounced by 250\,ms after any change, with synchronous flushes on
+\code{pagehide} and when the tab becomes hidden. If a write fails, the
+interface says ``Auto-save unavailable'' rather than pretending the work is
+safe.
+
+Loading is the security boundary. \code{normalizeData} rebuilds a fresh object
+from whatever was stored: strings are coerced and clipped, unknown keys dropped,
+entry fields rebuilt from a known list, skills trimmed and de-duplicated, the
+template checked against the allowed set, the accent checked against a hex
+pattern, and the photo validated as a JPEG, PNG, or WebP data URL under the size
+cap. A hostile storage payload can therefore waste the user's own space, but it
+cannot inject markup or a \code{javascript:} URL into the page.
+
+Photographs never leave the browser and are never stored in their original
+form. The upload is drawn into a canvas at 700\,$\times$\,900 pixels and
+returned as a JPEG data URL, which is roughly 508\,dpi for a 35\,$\times$\,45\,mm
+passport frame. Two incidental benefits follow: transparent PNGs become white
+rather than black in the PDF, and re-encoding through a canvas strips EXIF
+metadata, including GPS coordinates.
+
+\section{Interface design}
+
+The builder separates editing from presentation. The left panel groups the
+fields into six numbered sections. A section picker takes the user directly to
+a group, even when several earlier groups are open. The right panel places
+the PDF action beside the preview title and keeps the template and accent
+controls above the paper. The header uses an interactive text title. Pink is the
+default accent for new resumes. Saved documents keep their chosen accent
+when the interface switches between light and dark pink themes.
+
+The A4 sheet starts blank. Small layout icons distinguish the five templates
+without introducing fictional details. Download becomes available when the
+draft contains content. A six-part tracker marks sections with at least one
+entry and doubles as a set of shortcuts. Its count describes progress through
+the editor, independent of the keyword score.
+
+Space Grotesk sets the headings and Manrope sets the interface text. Both
+variable fonts ship with the site. Hover feedback and template transitions
+respect the reduced-motion preference.
+
+\begin{itemize}
+  \item \textbf{Native disclosure.} The editor's sections are
+        \code{<details>} elements, so keyboard and screen-reader behaviour comes
+        from the browser rather than from custom code.
+  \item \textbf{Native dialogs.} All four modals are \code{<dialog>} elements
+        shown with \code{showModal()}, which provides the top layer, an inert
+        background, focus trapping, and Escape handling.
+  \item \textbf{Native inputs.} Template and accent pickers are real radio
+        inputs and a real colour input, visually restyled but not reimplemented.
+  \item \textbf{Explicit states.} Loading, empty, error, and disabled states are
+        designed rather than left to chance: a skeleton instead of a zero score,
+        a cooldown countdown inside the button that is disabled, and an error
+        message that suggests what to do next.
+  \item \textbf{Two-panel layout.} Above 900\,px the editor and preview sit side
+        by side. At 900\,px and below, the sticky Edit and Preview \& PDF
+        tabs keep both views within reach. Arrow keys move between tabs.
+\end{itemize}

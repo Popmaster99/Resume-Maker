@@ -1,0 +1,18 @@
+node_modules/
+dist/
+.netlify/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+Thumbs.db
+
+# Keep the named report PDF and ignore local LaTeX build products.
+docs/technical-report/main.pdf
+docs/technical-report/*.aux
+docs/technical-report/*.toc
+docs/technical-report/*.lof
+docs/technical-report/*.lot
+docs/technical-report/*.out
+docs/technical-report/*.synctex.gz

@@ -1,0 +1,197 @@
+% =============================================================================
+%  Chapter 7: conclusion, future work, references
+% =============================================================================
+
+\chapter{Conclusion and future work}\label{ch:conclusion}
+
+\section{What was built}
+
+\product{} is a complete, working resume builder that runs entirely in the
+browser. It covers the whole path from a blank form to a finished PDF: a
+structured editor with automatic local saving, a measured A4 preview in five
+templates, an optional photograph with a keyboard-accessible cropper, a keyword
+matcher with actionable tips, an optional in-browser semantic score, an AI
+tailoring feature whose output is validated before it can be applied, and two
+independent PDF exporters. The initial HTML, CSS and JavaScript total about
+102\,kB compressed. A separate PDF.js module extracts job descriptions locally
+when the user selects a document.
+
+The parts we are most satisfied with are not the features but the decisions
+behind them: keeping the resume as one data object so every feature agrees about
+what a resume is; measuring page breaks in a live DOM instead of estimating
+them; treating the AI as an untrusted editor rather than an author; and refusing
+to choose between a beautiful export and a parseable one.
+
+\section{Limitations}
+
+The report would be dishonest if it stopped at the features. The project has
+real limitations.
+
+\begin{itemize}
+  \item \textbf{There are no automated tests.} Every guarantee in this report
+        rests on manual checks and reading the code. The validator, the scorer,
+        the pagination, and the storage normaliser are all pure enough to test
+        well; they simply are not tested yet.
+  \item \textbf{The scores are heuristic.} Both the keyword and semantic scores
+        use hand-chosen windows and weights. They rank improvements usefully but
+        do not predict hiring outcomes, and a different posting with the same
+        requirements can produce a different score.
+  \item \textbf{The templates are implemented twice.} A visual change must be
+        made in the CSS/DOM renderer and again in the PDF engine, or the two
+        exports will drift. This is the largest maintenance cost in the code.
+  \item \textbf{Security depends on the deployment.} The static bundle ships
+        without a Content-Security-Policy or Subresource Integrity. The host must
+        add headers, and the two CDN scripts remain the largest supply-chain
+        exposure.
+  \item \textbf{Accessibility is implemented, not verified.} Screen-reader
+        output, contrast of secondary text, and high-zoom behaviour still need a
+        proper audit.
+  \item \textbf{The product is English-centric and single-document.} There is no
+        import, no multiple resumes, no undo history, and no right-to-left
+        layout.
+\end{itemize}
+
+\section{Future work}
+
+The recommendations are ordered by how much risk they remove for the effort
+they cost. Deliberately, none of the first five adds a user-facing feature.
+
+\begin{enumerate}
+  \item \textbf{Build a test harness.} Add Vitest and cover the pure modules:
+        stemming, tokenisation, score mapping, band calculation, highlighting,
+        job trimming, response validation, storage normalisation, photo
+        validation, accent palette generation, chunking, and the word diff.
+        Golden snapshots should pin scores for fixed documents so a change in
+        the stop-word list or stemmer cannot silently move every score.
+  \item \textbf{Test the validator adversarially.} Assemble a corpus of bad model
+        replies (an invented number, a changed employer, an extra bullet, an
+        invented skill, a lowercase tool, a sentence-initial proper noun, fenced
+        JSON, truncated JSON) and assert that each is rejected or kept as
+        intended. This is the safety promise of the AI feature and should be
+        pinned down.
+  \item \textbf{Add a deployment security policy.} A Content-Security-Policy that
+        allows only the required origins, plus integrity attributes or
+        self-hosting for html2pdf and the embedding library, would remove most
+        of the supply-chain risk.
+  \item \textbf{Add an error boundary and a recoverable snapshot.} One
+        unexpected exception currently blanks the interface, and the debounced
+        save may not have run. A boundary that preserves the last good document
+        is a small change with a large payoff in trust.
+  \item \textbf{Separate the photo from the autosaved document} and save it only
+        when it changes. This removes the largest avoidable write on every
+        keystroke.
+  \item \textbf{Add static checks.} ESLint with the React and hooks rules would
+        have caught the class of mistake behind the module-export incident, and
+        \code{checkJs} with JSDoc types on the library modules would document the
+        data schema without a rewrite.
+  \item \textbf{Run an accessibility audit.} An automated scan plus a short
+        screen-reader script in two browsers, then fix what it finds.
+  \item \textbf{Measure and, if needed, defer the preview rebuild.} Instrument
+        page construction and record the 95th percentile on a mid-range phone
+        with a maximal document. Only add a debounce if the measurement asks for
+        one.
+  \item \textbf{Clarify the export guidance.} Make the ATS recommendation more
+        prominent on the main preview button, and correct the claim that jobs are
+        never split across pages: they are kept together with their first
+        bullet, but long bullet lists continue at bullet boundaries.
+  \item \textbf{Add schema migration} before the stored format changes, so a
+        future version does not silently discard a user's resume.
+  \item \textbf{Consider a shared template description} for the DOM and PDF
+        renderers. This is a substantial architectural project, but it is the
+        only real fix for the duplicated layout.
+  \item \textbf{Add a session-only key option} and an explicit ``forget key''
+        control, as cheap improvements to the key-storage story.
+\end{enumerate}
+
+\section{What we learned}
+
+Three lessons stand out, and they are more general than this application.
+
+\emph{A dependency can be invisible to tooling.} The module-export bug was
+introduced by a change that looked like a cleanup and produced no build error.
+The global assignment was load-bearing. Static analysis only sees what is
+expressed in the module system; runtime coupling through globals is invisible
+until it breaks. Writing down why an odd-looking line exists is cheaper than
+rediscovering it later.
+
+\emph{The browser is a better layout engine than our arithmetic.} Measuring real
+rendered heights felt almost like cheating at first. It removed an entire class
+of pagination bugs, and it means the templates can be adjusted in CSS without a
+parallel change in the paginator. The one place where the approach is fragile,
+late font loading, is exactly where the assumption ``measurement equals
+display'' stops holding, and it is now documented.
+
+\emph{Guardrails belong after the model, not inside it.} Prompt engineering is
+necessary but not sufficient. The validator is what turns ``the model was asked
+not to invent facts'' into ``the application will not accept an invented fact''.
+It has gaps, and the report names them, but it is the right layer for the
+guarantee.
+
+The project also left us with a clear next step. Its design is ahead of its
+evidence: the algorithms are thoughtful and the architecture is clean, but very
+little of it is pinned down by tests, and its deployment security is unfinished.
+The most valuable work now is not another feature. It is proving that what
+already exists behaves as described.
+
+% =============================================================================
+%  References
+% =============================================================================
+\clearpage
+\renewcommand{\bibname}{References}
+\addcontentsline{toc}{chapter}{References}
+
+\begin{thebibliography}{99}
+
+\bibitem{porter}
+M.~F. Porter,
+``An algorithm for suffix stripping,''
+\emph{Program}, vol.~14, no.~3, pp.~130--137, 1980.
+
+\bibitem{tfidf}
+G.~Salton and C.~Buckley,
+``Term-weighting approaches in automatic text retrieval,''
+\emph{Information Processing \& Management}, vol.~24, no.~5, pp.~513--523, 1988.
+
+\bibitem{minilm}
+W.~Wang, F.~Wei, L.~Dong, H.~Bao, N.~Yang, and M.~Zhou,
+``MiniLM: Deep self-attention distillation for task-agnostic compression of
+pre-trained transformers,''
+in \emph{Advances in Neural Information Processing Systems}, 2020.
+
+\bibitem{transformersjs}
+Xenova,
+``Transformers.js: State-of-the-art machine learning for the web,''
+version 2.17.2, 2024.
+
+\bibitem{html2pdf}
+E.~Koury and contributors,
+``html2pdf.js,'' version 0.10.1, 2022.
+
+\bibitem{jspdf}
+P.~G.~Graf and contributors,
+``jsPDF: Client-side JavaScript PDF generation,'' 2024.
+
+\bibitem{iso32000}
+International Organization for Standardization,
+``ISO 32000-1: Document management --- Portable document format --- Part 1:
+PDF 1.7,'' 2008.
+
+\bibitem{a4}
+International Organization for Standardization,
+``ISO 216: Writing paper and certain classes of printed matter --- Trimmed
+sizes --- A and B series, and indication of machine direction,'' 2007.
+
+\bibitem{wcag}
+W3C,
+``Web Content Accessibility Guidelines (WCAG) 2.2,''
+W3C Recommendation, October 2023.
+
+\bibitem{react}
+Meta Open Source,
+``React 18 documentation,'' 2022--2024.
+
+\bibitem{vite}
+E.~You and contributors,
+``Vite: Next Generation Frontend Tooling,'' documentation, 2024.
+
+\end{thebibliography}

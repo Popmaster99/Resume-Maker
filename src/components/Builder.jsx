@@ -42,11 +42,20 @@ function Chevron() {
   );
 }
 
-function Accordion({ title, count, open, onToggle, children }) {
+const sections = {
+  personal: "Personal info",
+  summary: "Summary",
+  experience: "Experience",
+  education: "Education",
+  projects: "Projects",
+  skills: "Skills",
+};
+
+function Accordion({ section, count, open, onToggle, children }) {
   return (
-    <details className="acc" open={open} onToggle={(event) => onToggle?.(event.currentTarget.open)}>
+    <details id={`section-${section}`} className="acc" open={open} onToggle={(event) => onToggle?.(event.currentTarget.open)}>
       <summary>
-        <span className="acc__title">{title}</span>
+        <span className="acc__title">{sections[section]}</span>
         {count > 0 && <span className="badge acc__count">{count}</span>}
         <Chevron />
       </summary>
@@ -234,6 +243,21 @@ export default function Builder({ data, actions, saveStatus, onReset, sectionRef
 
   const setOpenFor = (key) => (value) => setOpen((current) => ({ ...current, [key]: value }));
 
+  const filled = {
+    personal: Object.values(data.personal).some(value => value.trim()),
+    summary: Boolean(data.summary.trim()),
+    skills: data.skills.length > 0,
+    ...Object.fromEntries(SECTION_KEYS.map(key => [key, countEntries(data, key) > 0])),
+  };
+
+  const jumpTo = (key) => {
+    const summary = document.querySelector(`#section-${key} > summary`);
+    if (!summary) return;
+    setOpenFor(key)(true);
+    summary.focus({ preventScroll: true });
+    summary.scrollIntoView({ block: "start" });
+  };
+
   const validate = (field, value) => {
     setErrors((current) => ({ ...current, [field]: validators[field](value.trim()) }));
   };
@@ -271,9 +295,12 @@ export default function Builder({ data, actions, saveStatus, onReset, sectionRef
 
   return (
     <section className="panel panel--edit" id="panel-edit" role="tabpanel" aria-labelledby="tab-edit" ref={sectionRefs?.edit}>
-      <h3 className="sr-only">Your details</h3>
       <div className="form-actions">
-        <button type="button" className="btn-outline btn-outline--danger" onClick={onReset}>
+        <select value="" aria-label="Jump to section" onChange={(event) => jumpTo(event.target.value)}>
+          <option value="" disabled>Jump to section</option>
+          {Object.entries(sections).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select>
+        <button type="button" className="btn-ghost btn-ghost--danger" onClick={onReset}>
           Reset
         </button>
         <span className="save-status" role="status" aria-live="polite" data-state={saveStatus.state}>
@@ -281,8 +308,17 @@ export default function Builder({ data, actions, saveStatus, onReset, sectionRef
         </span>
       </div>
 
+      <div className="section-track">
+        <span>{Object.values(filled).filter(Boolean).length} of 6 sections started</span>
+        <div>
+          {Object.entries(sections).map(([key, label]) => (
+            <button key={key} type="button" title={label} data-filled={filled[key]}
+              aria-label={label + (filled[key] ? ", started" : ", empty")} onClick={() => jumpTo(key)} />
+          ))}
+        </div>
+      </div>
       <form id="resume-form" noValidate onSubmit={(event) => event.preventDefault()}>
-        <Accordion title="Personal info" open={open.personal} onToggle={setOpenFor("personal")}>
+        <Accordion section="personal" open={open.personal} onToggle={setOpenFor("personal")}>
           <PhotoField
             photo={data.personal.photo}
             error={photoError}
@@ -326,7 +362,7 @@ export default function Builder({ data, actions, saveStatus, onReset, sectionRef
           </div>
         </Accordion>
 
-        <Accordion title="Summary" open={open.summary} onToggle={setOpenFor("summary")}>
+        <Accordion section="summary" open={open.summary} onToggle={setOpenFor("summary")}>
           <div className="field">
             <label>
               <span>Professional summary</span>
@@ -343,7 +379,7 @@ export default function Builder({ data, actions, saveStatus, onReset, sectionRef
         {SECTION_KEYS.map((section) => (
           <Accordion
             key={section}
-            title={SECTIONS[section].label === "Project" ? "Projects" : SECTIONS[section].label}
+            section={section}
             count={countEntries(data, section)}
             open={open[section]}
             onToggle={setOpenFor(section)}
@@ -362,12 +398,12 @@ export default function Builder({ data, actions, saveStatus, onReset, sectionRef
             </div>
             {!data[section].length && <p className="empty">{SECTIONS[section].empty}</p>}
             <button type="button" className="add-btn" onClick={() => actions.addEntry(section)}>
-              + Add another
+              + Add {SECTIONS[section].label.toLowerCase()}
             </button>
           </Accordion>
         ))}
 
-        <Accordion title="Skills" count={data.skills.length} open={open.skills} onToggle={setOpenFor("skills")}>
+        <Accordion section="skills" count={data.skills.length} open={open.skills} onToggle={setOpenFor("skills")}>
           <SkillsField skills={data.skills} onAdd={actions.addSkill} onRemove={actions.removeSkill} />
         </Accordion>
       </form>

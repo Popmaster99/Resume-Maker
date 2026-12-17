@@ -2,7 +2,7 @@ export const STORAGE_KEY = "resumeiq:v1";
 export const THEME_KEY = "resumeiq-theme";
 export const JOB_DRAFT_KEY = "resumeiq:jobdesc";
 export const HIGHLIGHT_KEY = "resumeiq:highlight";
-export const DEFAULT_ACCENT = "#7c3aed";
+export const DEFAULT_ACCENT = "#c32069";
 export const TEMPLATES = ["classic", "modern", "minimal", "elegant", "sidebar"];
 export const MAX_PHOTO_CHARS = 2000000;
 // Stored at 700 x 900 px, which prints the 35 x 45 mm passport frame at ~508 DPI.
@@ -12,6 +12,7 @@ export const MAX_SKILLS = 40;
 export const MAX_ENTRIES = 20;
 
 export const ACCENT_PRESETS = [
+  { value: DEFAULT_ACCENT, name: "Pink" },
   { value: "#7c3aed", name: "Purple" },
   { value: "#0d9488", name: "Teal" },
   { value: "#059669", name: "Emerald" },

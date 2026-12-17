@@ -1,0 +1,312 @@
+% =============================================================================
+%  Resume Maker — Project Report
+%  Submitted for the Six-Month Full-Stack Web Development Programme
+%
+%  Build:  tectonic main.tex        (or latexmk -xelatex main.tex)
+%
+%  Before submitting, edit the four \newcommand lines below so the title page
+%  carries your own details.
+% =============================================================================
+\documentclass[11pt,a4paper,oneside]{report}
+
+\usepackage{fontspec}
+% Latin Modern OpenType files ship with TeX Live; family names are not always
+% installed as system fonts, so the files are referenced directly.
+\setmainfont{lmroman10-regular.otf}[%
+  BoldFont=lmroman10-bold.otf,
+  ItalicFont=lmroman10-italic.otf,
+  BoldItalicFont=lmroman10-bolditalic.otf]
+\setsansfont{lmsans10-regular.otf}[%
+  BoldFont=lmsans10-bold.otf,
+  ItalicFont=lmsans10-oblique.otf,
+  BoldItalicFont=lmsans10-boldoblique.otf]
+\setmonofont{lmmono10-regular.otf}[Scale=0.88]
+
+\usepackage[a4paper,top=2.6cm,bottom=2.6cm,left=2.55cm,right=2.55cm,headheight=15pt]{geometry}
+\usepackage{microtype}
+\setlength{\emergencystretch}{3em}
+\tolerance=1500
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{float}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{caption}
+\usepackage{listings}
+\usepackage[most]{tcolorbox}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc,shapes.geometric,decorations.pathreplacing}
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+
+% ---------------------------------------------------------------------------
+% Palette
+% ---------------------------------------------------------------------------
+\definecolor{plum}{HTML}{98134F}
+\definecolor{rose}{HTML}{C32069}
+\definecolor{ink}{HTML}{321725}
+\definecolor{muted}{HTML}{765566}
+\definecolor{rule}{HTML}{F2D7E3}
+\definecolor{panel}{HTML}{FFF0F6}
+\definecolor{panelb}{HTML}{FFDBEA}
+\definecolor{codebg}{HTML}{FFF7FA}
+\definecolor{codeborder}{HTML}{F2D7E3}
+\definecolor{warnamber}{HTML}{8A5A00}
+
+% ---------------------------------------------------------------------------
+% Headings and page furniture
+% ---------------------------------------------------------------------------
+\titleformat{\chapter}[display]
+  {\normalfont\sffamily\bfseries\color{plum}}
+  {\filright\fontsize{12}{14}\selectfont CHAPTER \thechapter}
+  {6pt}
+  {\fontsize{24}{28}\selectfont}
+  [\vspace{6pt}{\color{rule}\titlerule[1.2pt]}]
+\titlespacing*{\chapter}{0pt}{-8pt}{26pt}
+
+\titleformat{\section}
+  {\normalfont\sffamily\large\bfseries\color{ink}}{\thesection}{0.8em}{}
+\titleformat{\subsection}
+  {\normalfont\sffamily\bfseries\color{ink}}{\thesubsection}{0.8em}{}
+\titleformat{\subsubsection}
+  {\normalfont\sffamily\bfseries\color{muted}}{\thesubsubsection}{0.8em}{}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize\sffamily\color{muted}Resume Maker: Project Report}
+\fancyhead[R]{\footnotesize\sffamily\color{muted}\leftmark}
+\fancyfoot[C]{\footnotesize\sffamily\color{muted}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
+\renewcommand{\headrule}{{\color{rule}\hrule width\headwidth height 0.4pt}}
+
+\fancypagestyle{plain}{%
+  \fancyhf{}%
+  \fancyfoot[C]{\footnotesize\sffamily\color{muted}\thepage}%
+  \renewcommand{\headrulewidth}{0pt}%
+  \renewcommand{\headrule}{}%
+}
+
+\setlist{itemsep=2pt,topsep=4pt,parsep=0pt}
+\setlist[itemize]{leftmargin=1.4em}
+\setlist[enumerate]{leftmargin=1.7em}
+
+% ---------------------------------------------------------------------------
+% Tables and captions
+% ---------------------------------------------------------------------------
+\renewcommand{\arraystretch}{1.18}
+\captionsetup{font=small,labelfont={sf,bf,color=plum},skip=7pt}
+
+% ---------------------------------------------------------------------------
+% Code listings
+% ---------------------------------------------------------------------------
+\lstdefinestyle{code}{
+  basicstyle=\ttfamily\footnotesize,
+  backgroundcolor=\color{codebg},
+  frame=single,
+  rulecolor=\color{codeborder},
+  breaklines=true,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  tabsize=2,
+  numbers=left,
+  numberstyle=\tiny\color{muted},
+  numbersep=9pt,
+  xleftmargin=20pt,
+  framexleftmargin=16pt,
+  framesep=5pt,
+  captionpos=b,
+  aboveskip=10pt,
+  belowskip=10pt
+}
+\lstset{style=code}
+\renewcommand{\lstlistingname}{Listing}
+
+% ---------------------------------------------------------------------------
+% Callout boxes
+% ---------------------------------------------------------------------------
+\newtcolorbox{keybox}[1][]{%
+  enhanced, breakable, colback=panel, colframe=plum!55,
+  boxrule=0.6pt, left=10pt, right=10pt, top=8pt, bottom=8pt,
+  arc=2pt, fonttitle=\sffamily\bfseries\small, coltitle=plum,
+  title={Key point}, #1}
+\newtcolorbox{notebox}[1][]{%
+  enhanced, breakable, colback=white, colframe=rule,
+  boxrule=0.6pt, left=10pt, right=10pt, top=8pt, bottom=8pt,
+  arc=2pt, fonttitle=\sffamily\bfseries\small, coltitle=muted,
+  title={Note}, #1}
+\newtcolorbox{warnbox}[1][]{%
+  enhanced, breakable, colback=white, colframe=warnamber!65,
+  boxrule=0.6pt, left=10pt, right=10pt, top=8pt, bottom=8pt,
+  arc=2pt, fonttitle=\sffamily\bfseries\small, coltitle=warnamber,
+  title={Honest limitation}, #1}
+
+% ---------------------------------------------------------------------------
+% Shorthands
+% ---------------------------------------------------------------------------
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\file}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\product}{\textsf{Resume Maker}}
+
+% ---------------------------------------------------------------------------
+% TODO: replace these four lines with your own details before submitting.
+% ---------------------------------------------------------------------------
+\newcommand{\studentname}{Student Name}
+\newcommand{\rollnumber}{Roll Number}
+\newcommand{\guidename}{Project Guide}
+\newcommand{\institution}{Department of Computer Science}
+\newcommand{\coursename}{Six-Month Full-Stack Web Development Programme}
+\newcommand{\coursedate}{December 2026}
+
+\hypersetup{
+  pdftitle={Resume Maker: Project Report},
+  pdfsubject={A browser-based resume builder with job matching and AI-assisted tailoring},
+  pdfauthor={\studentname},
+  pdfkeywords={React, Vite, resume builder, TF-IDF, embeddings, jsPDF, accessibility, privacy}
+}
+
+% =============================================================================
+\begin{document}
+\sffamily\color{ink}
+
+% ------------------------------- TITLE PAGE ---------------------------------
+\hypersetup{pageanchor=false}
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{tikzpicture}[remember picture,overlay]
+  \fill[plum] (current page.north west) rectangle ([yshift=-4.9cm]current page.north east);
+  \fill[rose!22] ([yshift=-4.9cm]current page.north west) rectangle ([yshift=-5.2cm]current page.north east);
+  \node[anchor=north west,text=white,font=\sffamily\bfseries\fontsize{38}{44}\selectfont]
+    at ([xshift=2.55cm,yshift=-2.1cm]current page.north west) {Resume Maker};
+  \node[anchor=north west,text=white!85,font=\sffamily\fontsize{13}{17}\selectfont]
+    at ([xshift=2.6cm,yshift=-3.35cm]current page.north west)
+    {A browser-based A4 resume builder with job matching and AI-assisted tailoring};
+\end{tikzpicture}
+
+\vspace*{5.5cm}
+{\color{plum}\sffamily\bfseries\fontsize{28}{34}\selectfont Project Report\par}
+\vspace{8pt}
+{\color{muted}\sffamily\fontsize{13}{18}\selectfont
+ Submitted in partial fulfilment of the requirements of the\\[2pt]
+ \coursename\par}
+\vspace{10pt}
+\noindent{\color{rule}\rule{\linewidth}{1.2pt}}
+
+\vspace{22pt}
+\noindent\begin{tabularx}{\linewidth}{@{}>{\sffamily\bfseries\color{muted}}p{4.0cm}X@{}}
+Submitted by & \studentname \\[2pt]
+Roll number & \rollnumber \\[2pt]
+Under the guidance of & \guidename \\[2pt]
+Institution & \institution \\[2pt]
+Programme & \coursename \\[2pt]
+Session & \coursedate \\[2pt]
+Project version & 2.0.0 \\
+\end{tabularx}
+
+\vfill
+\begin{notebox}[title={About this report}]
+This report describes a resume builder that runs entirely in the browser. It
+explains why the project was built, how it is designed, what was implemented, and
+what the results of testing were, including the parts that did not work
+perfectly. Code excerpts are taken from the repository, and measured figures were
+produced on the machine used for development.
+\end{notebox}
+\end{titlepage}
+
+% -------------------------------- DECLARATION -------------------------------
+\pagenumbering{roman}
+\hypersetup{pageanchor=true}
+\thispagestyle{plain}
+\chapter*{Declaration}
+\addcontentsline{toc}{chapter}{Declaration}
+
+I declare that this project report, titled \emph{Resume Maker: A Browser-Based
+Resume Builder with Job Matching and AI-Assisted Tailoring}, is my own work,
+carried out as part of the \coursename. The application described here was
+designed and implemented by me. Where I have relied on published algorithms,
+libraries, or documentation, I have acknowledged them in the text and in the
+references. This report has not been submitted for any other course or degree.
+
+\vspace{28pt}
+\noindent\begin{tabularx}{\linewidth}{@{}X X@{}}
+\rule{5.2cm}{0.4pt} & \rule{5.2cm}{0.4pt} \\
+\studentname & Date \\[-2pt]
+{\footnotesize\color{muted}Student} & {\footnotesize\color{muted}\coursedate} \\
+\end{tabularx}
+
+% ------------------------------- ACKNOWLEDGEMENT ----------------------------
+\chapter*{Acknowledgements}
+\addcontentsline{toc}{chapter}{Acknowledgements}
+
+I would like to thank \guidename{} for the guidance and feedback that shaped this
+project, and the teaching team of the \coursename{} for the groundwork in
+JavaScript, React, and software design that made it possible. I am also grateful
+to the maintainers of the open-source tools this project relies on, namely
+React, Vite, jsPDF, html2pdf.js, and Transformers.js, whose documentation and
+source code answered a great many questions along the way. Finally, thank you to the
+friends who patiently tested early builds and told me, kindly but clearly, when
+the preview looked wrong.
+
+% --------------------------------- ABSTRACT ---------------------------------
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+
+Most resume builders treat a resume as a page to be decorated. Recruiters, and
+increasingly the applicant tracking systems (ATS) that screen applications
+before a human sees them, treat it as a document to be read. The two views pull
+in different directions: a visually polished resume exported as an image looks
+right but parses badly, while a plain, machine-friendly export often looks
+forgettable. \product{} was built to hold both ideas at once.
+
+The application is a client-only React single-page app. A user fills in a
+structured resume, watches a true A4 preview paginate in real time, chooses one
+of five templates and an accent colour, and pastes a job advertisement or imports its text from a PDF. The app
+then reports a keyword match score computed with TF-IDF and Porter stemming,
+optionally adds a meaning-based score from a small sentence-embedding model that
+runs locally in the browser, and offers practical tips. An optional AI feature
+can rewrite the summary, reorder skills, and reword bullets through the user's
+own Gemini or Groq key, but only after a deterministic validator has checked
+that the model invented no numbers, employers, or skills. Export is available
+in two forms: a pixel-faithful raster PDF for visual use and a selectable-text
+vector PDF for ATS parsing.
+
+The project contains about 6,100 lines of JavaScript, JSX, and CSS and ships as
+a 252\,kB JavaScript bundle (85\,kB gzipped) with no backend, database, or
+account system. All content stays in the browser's local storage. This report
+covers the background research, requirements, design, implementation, and an
+honest testing chapter: what was measured, what was verified by hand, and what
+still needs work. The most significant finding is that the design is stronger
+than its verification. The algorithms are hand-calibrated and the code base has
+no automated tests, so the natural next step is not another feature but a test
+harness and a stricter security policy for deployment.
+
+\vspace{8pt}
+\noindent\textbf{Keywords:} React, Vite, resume builder, TF-IDF, Porter stemmer,
+sentence embeddings, jsPDF, applicant tracking systems, client-side privacy,
+accessibility.
+
+% -------------------------------- CONTENTS ----------------------------------
+\clearpage
+\tableofcontents
+\clearpage
+\listoffigures
+\listoftables
+\clearpage
+
+\pagenumbering{arabic}
+
+\include{sections/01-introduction}
+\include{sections/02-analysis}
+\include{sections/03-implementation}
+\include{sections/04-testing}
+\include{sections/05-conclusion}
+\include{sections/06-appendix}
+
+\end{document}

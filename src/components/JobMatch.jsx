@@ -1,3 +1,4 @@
+import { useRef, useState } from "react";
 import Gauge from "./Gauge.jsx";
 import TailorPanel from "./TailorPanel.jsx";
 import { ResumeMatcher } from "../lib/matcher.js";
@@ -68,6 +69,44 @@ export default function JobMatch({
   onOpenSettings,
   resetToken,
 }) {
+  const picker = useRef(null);
+  const [reading, setReading] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [dragging, setDragging] = useState(false);
+
+  const importPdf = async (file) => {
+    if (!file || reading) return;
+    if (!/\.pdf$/i.test(file.name) && file.type !== "application/pdf") {
+      setNotice("Choose a PDF file.");
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setNotice("Choose a PDF smaller than 10 MB.");
+      return;
+    }
+    setReading(true);
+    setNotice("Reading PDF…");
+    try {
+      const { readJobPdf } = await import("../lib/jobPdf.js");
+      const text = await readJobPdf(file);
+      if (job.trim() && !(await confirm({
+        title: "Replace job description?",
+        message: "This will replace your current job description with the text from the PDF.",
+        confirmLabel: "Replace",
+      }))) {
+        setNotice("");
+        return;
+      }
+      onJobChange(text);
+      setNotice("Imported " + file.name + ". Review the text before analyzing.");
+    } catch (error) {
+      setNotice(error.name === "PasswordException" ? "Choose an unlocked PDF or paste the text."
+        : error instanceof RangeError ? error.message : "Couldn’t read this PDF. Try another file or paste the text.");
+    } finally {
+      setReading(false);
+    }
+  };
+
   const trimInfo = ResumeTailor.trimJob(job);
   const tips = match && match.ok ? ResumeMatcher.tips(resumeSections(data), analyzedJob || "", match) : [];
   const hasResults = Boolean(match && match.ok);
@@ -80,9 +119,28 @@ export default function JobMatch({
           <h2 id="jm-title" className="card__title">
             Job Match
           </h2>
-          <p className="muted">Paste a job description to see how well your resume matches it.</p>
+          <p className="muted">Compare your resume with a job posting to find matching skills and missing keywords.</p>
         </header>
 
+        <div className={"pdf-drop" + (dragging ? " is-dragging" : "")}
+          onDragOver={event => { event.preventDefault(); setDragging(true); }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={event => {
+            event.preventDefault();
+            setDragging(false);
+            importPdf(event.dataTransfer.files[0]);
+          }}>
+          <input hidden type="file" accept=".pdf,application/pdf" ref={picker}
+            onChange={event => { importPdf(event.target.files[0]); event.target.value = ""; }} />
+          <button type="button" className="btn btn--sm" disabled={reading} onClick={() => picker.current.click()}>
+            <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 16V3m-5 5 5-5 5 5M4 15v5h16v-5" />
+            </svg>
+            Upload PDF
+          </button>
+          <span>Or drop a PDF here · Up to 10 MB and 50 pages<br />Text is extracted on this device.</span>
+        </div>
+        <p role="status" className="pdf-notice">{notice}</p>
         <div className="field">
           <label htmlFor="jm-input" className="field__label">
             Job description
@@ -90,16 +148,17 @@ export default function JobMatch({
           <textarea
             id="jm-input"
             className="jm__input"
-            rows={8}
+            rows={6}
+            readOnly={reading}
             maxLength={30000}
             spellCheck="false"
             value={job}
             placeholder="Paste the full job posting here…"
-            aria-describedby="jm-error"
+            aria-describedby={matchError ? "jm-error" : undefined}
             aria-invalid={Boolean(matchError) || undefined}
-            onChange={(event) => onJobChange(event.target.value)}
+            onChange={(event) => { setNotice(""); onJobChange(event.target.value); }}
             onKeyDown={(event) => {
-              if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+              if (!reading && event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
                 event.preventDefault();
                 onAnalyze();
               }
@@ -120,12 +179,13 @@ export default function JobMatch({
         </div>
 
         <div className="jm__actions">
-          <button type="button" className="btn btn--sm" onClick={onAnalyze}>
+          <button type="button" className="btn btn--sm" disabled={reading} onClick={onAnalyze}>
             Analyze
           </button>
-          <button type="button" className="btn-outline" onClick={onClear}>
+          <button type="button" className="btn-outline" disabled={reading} onClick={() => { setNotice(""); onClear(); }}>
             Clear
           </button>
+          <span className="jm-shortcut">Analyze with Ctrl or ⌘ + Enter</span>
         </div>
 
         <div className="jm__smart">
@@ -311,7 +371,7 @@ export default function JobMatch({
               <path d="M4 19V9M10 19V5M16 19v-7M22 19H2" />
             </svg>
             <h3 className="empty-state__title">No results yet</h3>
-            <p>Paste a job description above and press Analyze.</p>
+            <p>Upload a PDF or paste a job description, then press Analyze.</p>
           </div>
         )}
       </div>
